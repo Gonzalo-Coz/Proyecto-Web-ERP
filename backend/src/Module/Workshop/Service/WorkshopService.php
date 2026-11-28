@@ -274,17 +274,20 @@ final class WorkshopService
 
     /** @param array<string, mixed> $data */
     /**
-     * Crea un cliente rápido de taller con SOLO el nombre, sin DNI: se le asigna un
-     * documento provisional único (tipo DNI) para no frenar la recepción. Luego se
-     * puede completar su documento real si se necesita emitir factura.
+     * Crea un cliente rápido de taller con SOLO el nombre, sin DNI real. Se le asigna
+     * un documento ÚNICO de 8 dígitos que empieza en 9 (rango que no colisiona con DNI
+     * reales, que no llegan a 9xxxxxxx). Al ser un DNI de 8 dígitos distinto por cliente,
+     * NubeFact lo trata como un cliente propio y NO agrupa las boletas bajo un mismo
+     * nombre (a diferencia del "público general" 00000000, que sí se agrupa). Si luego
+     * se tiene el DNI real, se edita el cliente y se reemplaza.
      */
     private function createQuickCustomer(string $name): Customer
     {
         do {
-            $provisional = 'SD'.strtoupper(bin2hex(random_bytes(4))); // ej. SD3F9A2B1C (10 chars)
-        } while ($this->customerRepository->findOneBy(['documentType' => 'DNI', 'documentNumber' => $provisional]) !== null);
+            $doc = (string) random_int(90000000, 99999999); // DNI de 8 dígitos, único, prefijo 9
+        } while ($this->customerRepository->findOneBy(['documentType' => 'DNI', 'documentNumber' => $doc]) !== null);
 
-        $customer = new Customer('DNI', $provisional, mb_substr($name, 0, 200));
+        $customer = new Customer('DNI', $doc, mb_substr($name, 0, 200));
         $this->entityManager->persist($customer);
         $this->entityManager->flush();
 
