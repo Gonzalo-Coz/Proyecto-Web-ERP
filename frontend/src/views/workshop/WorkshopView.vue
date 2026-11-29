@@ -237,7 +237,7 @@ function onSearch(): void {
 function openCreate(): void {
   quickClient.value = false
   Object.assign(form, {
-    customerId: customers.value[0]?.id ?? 0,
+    customerId: 0, // sin preseleccionar: obliga a elegir el cliente (evita guardar con el equivocado)
     quickCustomerName: '',
     isWarranty: false,
     broughtBy: null,

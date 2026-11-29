@@ -8,8 +8,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Configuración de NubeFact leída EXCLUSIVAMENTE de variables de entorno.
- * La ruta y el token NUNCA se escriben en el código (igual que APISPERU);
- * viven en backend/.env.local.
+ * La ruta y el token NUNCA se escriben en el código; viven en backend/.env.local.
  */
 final class NubefactConfig
 {
@@ -18,8 +17,8 @@ final class NubefactConfig
         #[Autowire('%env(NUBEFACT_TOKEN)%')] private readonly string $token = '',
         #[Autowire('%env(NUBEFACT_AMBIENTE)%')] private readonly string $ambiente = 'demo',
         #[Autowire('%env(int:NUBEFACT_TIMEOUT)%')] private readonly int $timeout = 20,
-        // CA bundle opcional (clave en Windows sin curl.cainfo). Reutiliza el mismo de APISPERU.
-        #[Autowire('%env(APISPERU_CAINFO)%')] private readonly string $caInfo = '',
+        // CA bundle opcional (clave en Windows sin curl.cainfo). Variable neutra compartida.
+        #[Autowire('%env(SSL_CAINFO)%')] private readonly string $caInfo = '',
     ) {
     }
 
