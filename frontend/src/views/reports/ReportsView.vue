@@ -52,6 +52,9 @@ const REPORT_GROUPS = [
     items: [
       { key: 'workshop', label: 'Órdenes de Taller — Todas' },
       { key: 'garantias', label: 'Taller — Mantenimientos por Garantía (sin cobro)' },
+      { key: 'tallerrepuestos', label: 'Taller — Repuestos de Inventario Usados' },
+      { key: 'tallerrepuestosext', label: 'Taller — Repuestos Externos Usados' },
+      { key: 'tallermanoobra', label: 'Taller — Mano de Obra' },
     ],
   },
   {

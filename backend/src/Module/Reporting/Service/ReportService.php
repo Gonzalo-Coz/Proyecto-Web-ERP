@@ -15,7 +15,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 final class ReportService
 {
     public const TYPES = [
-        'sales', 'purchases', 'cash', 'kardex', 'workshop', 'garantias', 'documents',
+        'sales', 'purchases', 'cash', 'kardex', 'workshop', 'garantias',
+        'tallerrepuestos', 'tallerrepuestosext', 'tallermanoobra', 'documents',
         'customers', 'suppliers', 'motorcycles', 'inventory', 'stock', 'stockmotos', 'reposicion', 'utilities', 'audit',
         'repuestosyamaha', 'repuestosvendidos', 'motosyamaha', 'stockventasmotos',
         'comprasrepuestos', 'comprasmotos',
@@ -295,6 +296,54 @@ final class ReportService
                      WHERE o.is_warranty = true AND o.status <> 'ANULADA'
                        AND o.entry_date BETWEEN :from AND :to
                      ORDER BY o.entry_date, o.id", $params,
+                ),
+            ],
+            // Repuestos DE INVENTARIO usados en taller (líneas PART, ligadas a un repuesto).
+            'tallerrepuestos' => [
+                'title' => 'Taller — Repuestos de Inventario Usados',
+                'columns' => $this->cols(['Orden', 'Fecha', 'Cliente', 'Código', 'Descripción', 'Cantidad', 'P. Unit.', 'Total', 'Estado orden']),
+                'rows' => $this->db->fetchAllNumeric(
+                    "SELECT o.order_number, o.entry_date, c.name,
+                            sp.part_code, soi.description, soi.quantity, soi.unit_price, soi.line_total,
+                            o.status
+                     FROM service_order_items soi
+                     JOIN service_orders o ON o.id = soi.service_order_id
+                     JOIN customers c ON c.id = o.customer_id
+                     JOIN spare_parts sp ON sp.id = soi.spare_part_id
+                     WHERE soi.item_type = 'PART' AND o.status <> 'ANULADA'
+                       AND o.entry_date BETWEEN :from AND :to
+                     ORDER BY o.entry_date, o.order_number", $params,
+                ),
+            ],
+            // Repuestos EXTERNOS usados en taller (líneas PART_FREE, texto libre, fuera de inventario).
+            'tallerrepuestosext' => [
+                'title' => 'Taller — Repuestos Externos Usados',
+                'columns' => $this->cols(['Orden', 'Fecha', 'Cliente', 'Descripción', 'Cantidad', 'P. Unit.', 'Total', 'Estado orden']),
+                'rows' => $this->db->fetchAllNumeric(
+                    "SELECT o.order_number, o.entry_date, c.name,
+                            soi.description, soi.quantity, soi.unit_price, soi.line_total, o.status
+                     FROM service_order_items soi
+                     JOIN service_orders o ON o.id = soi.service_order_id
+                     JOIN customers c ON c.id = o.customer_id
+                     WHERE soi.item_type = 'PART_FREE' AND o.status <> 'ANULADA'
+                       AND o.entry_date BETWEEN :from AND :to
+                     ORDER BY o.entry_date, o.order_number", $params,
+                ),
+            ],
+            // Mano de obra del taller (líneas LABOR). Horas = estimadas de la orden (opción A).
+            'tallermanoobra' => [
+                'title' => 'Taller — Mano de Obra',
+                'columns' => $this->cols(['Orden', 'Fecha', 'Cliente', 'Trabajo', 'Horas (est.)', 'Cantidad', 'P. Unit.', 'Total', 'Mecánico', 'Estado orden']),
+                'rows' => $this->db->fetchAllNumeric(
+                    "SELECT o.order_number, o.entry_date, c.name,
+                            soi.description, COALESCE(o.estimated_hours::text, ''), soi.quantity, soi.unit_price, soi.line_total,
+                            COALESCE(o.mechanic_name, ''), o.status
+                     FROM service_order_items soi
+                     JOIN service_orders o ON o.id = soi.service_order_id
+                     JOIN customers c ON c.id = o.customer_id
+                     WHERE soi.item_type = 'LABOR' AND o.status <> 'ANULADA'
+                       AND o.entry_date BETWEEN :from AND :to
+                     ORDER BY o.entry_date, o.order_number", $params,
                 ),
             ],
             'documents' => [
