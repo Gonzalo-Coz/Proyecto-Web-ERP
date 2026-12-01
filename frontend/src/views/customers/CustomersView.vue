@@ -57,6 +57,7 @@ const columns: TableColumn[] = [
   { key: 'customerType', label: 'Tipo' },
   { key: 'mobile', label: 'Celular' },
   { key: 'email', label: 'Correo' },
+  { key: 'birthDate', label: 'Cumpleaños' },
   { key: 'isActive', label: 'Estado' },
 ]
 
@@ -81,6 +82,7 @@ const emptyForm = {
   phone: null as string | null,
   mobile: null as string | null,
   email: null as string | null,
+  birthDate: null as string | null,
   priceListId: null as number | null,
   customerTypeId: null as number | null,
   isActive: true,
@@ -259,6 +261,10 @@ onMounted(async () => {
         <span class="ml-1 text-gray-600">{{ row.documentNumber }}</span>
       </template>
 
+      <template #cell-birthDate="{ row }">
+        <span class="text-gray-700">{{ row.birthDate ? new Date(row.birthDate + 'T00:00:00').toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—' }}</span>
+      </template>
+
       <template #cell-customerType="{ row }">
         <span class="text-gray-700">{{ row.customerTypeLabel ?? '—' }}</span>
         <span v-if="Number(row.discountPercent) > 0" class="ml-1 text-xs font-semibold text-green-600">
@@ -351,6 +357,12 @@ onMounted(async () => {
           </FormField>
           <FormField label="Correo electrónico">
             <input v-model="form.email" type="email" class="form-input" maxlength="150" />
+          </FormField>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <FormField label="Fecha de nacimiento / cumpleaños">
+            <input v-model="form.birthDate" type="date" class="form-input" />
           </FormField>
         </div>
 

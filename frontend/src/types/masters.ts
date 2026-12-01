@@ -26,6 +26,8 @@ export interface CustomerItem {
   phone: string | null
   mobile: string | null
   email: string | null
+  /** Fecha de nacimiento / cumpleaños (YYYY-MM-DD) o null. */
+  birthDate: string | null
   /** Lista de precios asignada (Adición A4). */
   priceListId: number | null
   priceListName: string | null

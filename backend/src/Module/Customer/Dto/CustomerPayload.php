@@ -47,6 +47,10 @@ final class CustomerPayload
         #[Assert\Length(max: 150)]
         public readonly ?string $email = null,
 
+        /** Fecha de nacimiento/cumpleaños en formato YYYY-MM-DD (opcional). */
+        #[Assert\Date(message: 'La fecha de nacimiento no es válida.')]
+        public readonly ?string $birthDate = null,
+
         public readonly bool $isActive = true,
 
         /** Lista de precios asignada (Adición A4); null = predeterminada / precio base. */

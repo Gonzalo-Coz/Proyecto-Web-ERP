@@ -167,6 +167,9 @@ final class CustomerService
         $customer->setPhone($payload->phone);
         $customer->setMobile($payload->mobile);
         $customer->setEmail($payload->email);
+        $customer->setBirthDate(
+            $payload->birthDate !== null && $payload->birthDate !== '' ? new \DateTimeImmutable($payload->birthDate) : null,
+        );
         $customer->setActive($payload->isActive);
         $customer->setCustomerType(
             $payload->customerTypeId !== null ? $this->customerTypeRepository->find($payload->customerTypeId) : null,
@@ -191,6 +194,7 @@ final class CustomerService
             'phone' => $customer->getPhone(),
             'mobile' => $customer->getMobile(),
             'email' => $customer->getEmail(),
+            'birthDate' => $customer->getBirthDate()?->format('Y-m-d'),
             'priceListId' => $customer->getPriceList()?->getId(),
             'priceListName' => $customer->getPriceList()?->getName(),
             'customerTypeId' => $customer->getCustomerType()?->getId(),

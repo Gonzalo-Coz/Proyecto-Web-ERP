@@ -72,6 +72,10 @@ class Customer implements SoftDeletableInterface
     #[ORM\Column(length: 150, nullable: true)]
     private ?string $email = null;
 
+    /** Fecha de nacimiento / cumpleaños del cliente (opcional). */
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $birthDate = null;
+
     #[ORM\Column(options: ['default' => true])]
     private bool $isActive = true;
 
@@ -215,6 +219,16 @@ class Customer implements SoftDeletableInterface
     public function setEmail(?string $email): void
     {
         $this->email = $email;
+    }
+
+    public function getBirthDate(): ?\DateTimeImmutable
+    {
+        return $this->birthDate;
+    }
+
+    public function setBirthDate(?\DateTimeImmutable $birthDate): void
+    {
+        $this->birthDate = $birthDate;
     }
 
     public function isActive(): bool
