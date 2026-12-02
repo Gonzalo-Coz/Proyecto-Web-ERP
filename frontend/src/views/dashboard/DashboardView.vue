@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
 import ChartCanvas from '@/components/ui/ChartCanvas.vue'
@@ -17,19 +17,35 @@ const data = ref<any>(null)
 const loading = ref(true)
 const forbidden = ref(false)
 
-onMounted(async () => {
+/**
+ * Carga de indicadores.
+ * - `silent = false`: primera carga, muestra el estado "Cargando…".
+ * - `silent = true`: refresco en segundo plano (al volver a la vista con
+ *   keep-alive); conserva los datos en pantalla y solo los reemplaza cuando
+ *   llega la respuesta del SQL. Sin "minicorte" de carga.
+ */
+async function load(silent = false): Promise<void> {
   if (!auth.can('dashboard.main.view')) {
     forbidden.value = true
     loading.value = false
     return
   }
+  if (!silent) loading.value = true
   try {
     data.value = (await api.get('/dashboard')).data
+    forbidden.value = false
   } catch {
-    forbidden.value = true
+    if (!silent) forbidden.value = true
   } finally {
     loading.value = false
   }
+}
+
+onMounted(() => load())
+
+// keep-alive mantiene la vista viva: al reactivarla refrescamos en silencio.
+onActivated(() => {
+  if (data.value) load(true)
 })
 
 function money(v: string | number | null | undefined): string {
@@ -113,9 +129,37 @@ const repTopChart = computed(() => {
   const p = area.value?.repuestos?.topProducts ?? []
   return { labels: p.map((x: any) => x.label), datasets: [{ label: 'Ingreso', data: p.map((x: any) => num(x.revenue)), backgroundColor: '#0ea5e9', borderRadius: 4 }] }
 })
-const motosTopChart = computed(() => {
-  const m = area.value?.motos?.topModels ?? []
-  return { labels: m.map((x: any) => x.label), datasets: [{ label: 'Ingreso', data: m.map((x: any) => num(x.revenue)), backgroundColor: '#10b981', borderRadius: 4 }] }
+// Pestaña activa del dashboard (los datos se cargan una vez; cambiar de pestaña es
+// instantáneo, solo alterna la vista — sin recargar ni "minicorte").
+type DashTab = 'general' | 'decisiones' | 'taller' | 'repuestos' | 'motos'
+const tab = ref<DashTab>('general')
+const TABS: { key: DashTab; label: string }[] = [
+  { key: 'general', label: 'General' },
+  { key: 'decisiones', label: 'Decisiones' },
+  { key: 'taller', label: 'Taller' },
+  { key: 'repuestos', label: 'Repuestos Mostrador' },
+  { key: 'motos', label: 'Motocicletas' },
+]
+
+// Gráfico de modelos vendidos con switches: métrica (cantidad/monto) y periodo (1/3/6 meses).
+const motosMetric = ref<'count' | 'revenue'>('count')
+const motosPeriod = ref<1 | 3 | 6>(6)
+const motosModelChart = computed(() => {
+  const rows = (area.value?.motos?.byModel ?? []) as any[]
+  const prefix = motosMetric.value === 'count' ? 'cnt' : 'rev'
+  const val = (r: any) => num(r[prefix + motosPeriod.value])
+  const sorted = [...rows].sort((a, b) => val(b) - val(a)).filter((r) => val(r) > 0)
+  return {
+    labels: sorted.map((r) => r.label),
+    datasets: [
+      {
+        label: motosMetric.value === 'count' ? 'Motos vendidas' : 'Monto (S/)',
+        data: sorted.map((r) => val(r)),
+        backgroundColor: '#10b981',
+        borderRadius: 4,
+      },
+    ],
+  }
 })
 </script>
 
@@ -150,132 +194,109 @@ const motosTopChart = computed(() => {
         </div>
       </div>
 
-      <!-- KPIs de ventas -->
-      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <!-- Barra de pestañas: cambiar de pestaña es instantáneo (los datos ya están cargados) -->
+      <div class="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+        <button
+          v-for="t in TABS"
+          :key="t.key"
+          class="rounded-lg px-3.5 py-1.5 text-sm font-semibold transition"
+          :class="tab === t.key ? 'bg-white text-primary-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
+          @click="tab = t.key"
+        >
+          {{ t.label }}
+        </button>
+      </div>
+
+      <!-- ========== GENERAL: KPIs de ventas ========== -->
+      <div v-show="tab === 'general'" class="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div v-for="k in kpis" :key="k.label" class="card">
           <p class="text-xs font-medium uppercase tracking-wide text-slate-400">{{ k.label }}</p>
           <p class="mt-1.5 text-2xl font-bold tabular-nums" :class="k.accent">{{ money(k.value) }}</p>
         </div>
       </div>
 
-      <!-- ===== Análisis estadístico ===== -->
-      <template v-if="st">
-        <h2 class="pt-2 text-sm font-bold uppercase tracking-wide text-slate-500">Análisis para decisiones</h2>
-
+      <!-- ========== DECISIONES ========== -->
+      <div v-if="st" v-show="tab === 'decisiones'" class="space-y-4">
         <!-- Indicadores clave -->
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
+        <div class="grid grid-cols-2 gap-4 lg:grid-cols-3">
           <div class="card">
             <p class="text-xs font-medium uppercase text-slate-400">Crecimiento del mes</p>
             <p class="mt-1.5 text-2xl font-bold tabular-nums" :class="num(st.salesGrowth.pct) >= 0 ? 'text-emerald-600' : 'text-red-600'">{{ pctTxt(st.salesGrowth.pct) }}</p>
             <p class="text-xs text-slate-400">vs. mes anterior</p>
-          </div>
-          <div class="card">
-            <p class="text-xs font-medium uppercase text-slate-400">Ticket promedio</p>
-            <p class="mt-1.5 text-2xl font-bold tabular-nums text-primary-800">{{ money(st.avgTicket.value) }}</p>
-            <p class="text-xs text-slate-400">{{ st.avgTicket.count }} ventas este mes</p>
-          </div>
-          <div class="card">
-            <p class="text-xs font-medium uppercase text-slate-400">Margen bruto</p>
-            <p class="mt-1.5 text-2xl font-bold tabular-nums text-emerald-600">{{ st.grossMargin.pct == null ? '—' : st.grossMargin.pct + '%' }}</p>
-            <p class="text-xs text-slate-400">Utilidad {{ money(st.grossMargin.profit) }}</p>
-          </div>
-          <div class="card">
-            <p class="text-xs font-medium uppercase text-slate-400">Inventario (valor)</p>
-            <p class="mt-1.5 text-2xl font-bold tabular-nums text-primary-800">{{ money(st.inventoryStats.inventoryValue) }}</p>
-            <p class="text-xs text-slate-400">Capital en repuestos</p>
-          </div>
-          <div class="card">
-            <p class="text-xs font-medium uppercase text-slate-400">Stock muerto</p>
-            <p class="mt-1.5 text-2xl font-bold tabular-nums text-amber-600">{{ st.inventoryStats.deadStockCount }}</p>
-            <p class="text-xs text-slate-400">{{ money(st.inventoryStats.deadStockValue) }} sin mov. 90d</p>
-          </div>
-          <div class="card">
-            <p class="text-xs font-medium uppercase text-slate-400">Rotación</p>
-            <p class="mt-1.5 text-2xl font-bold tabular-nums text-primary-800">{{ st.inventoryStats.turnover == null ? '—' : st.inventoryStats.turnover + '×' }}</p>
-            <p class="text-xs text-slate-400">{{ st.inventoryStats.daysOfInventory == null ? 'al año' : st.inventoryStats.daysOfInventory + ' días de inventario' }}</p>
           </div>
         </div>
 
         <!-- Gráficos -->
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div class="card">
-            <h3 class="mb-3 text-sm font-bold text-slate-700">Tendencia de ventas (6 meses)</h3>
-            <ChartCanvas type="line" :data="salesTrendChart" :options="chartOpts" :height="240" />
-          </div>
-          <div class="card">
-            <h3 class="mb-3 text-sm font-bold text-slate-700">Margen bruto % (6 meses)</h3>
-            <ChartCanvas type="line" :data="marginTrendChart" :options="chartOpts" :height="240" />
-          </div>
-          <div class="card">
-            <h3 class="mb-3 text-sm font-bold text-slate-700">Top repuestos por ingreso (90 días)</h3>
-            <ChartCanvas type="bar" :data="topProductsChart" :options="chartOpts" :height="260" />
-          </div>
-          <div class="card">
             <h3 class="mb-3 text-sm font-bold text-slate-700">Ventas por canal (mes)</h3>
             <ChartCanvas type="doughnut" :data="channelChart" :options="doughnutOpts" :height="260" />
           </div>
-          <div class="card">
-            <h3 class="mb-3 text-sm font-bold text-slate-700">Análisis ABC de repuestos</h3>
-            <ChartCanvas type="doughnut" :data="abcChart" :options="doughnutOpts" :height="260" />
-            <p class="mt-2 text-xs text-slate-400">Clase A = 80% del ingreso (los críticos), B = 15%, C = 5%.</p>
-          </div>
-          <div class="card">
-            <h3 class="mb-3 text-sm font-bold text-slate-700">Métodos de pago (mes)</h3>
-            <ChartCanvas type="doughnut" :data="paymentChart" :options="doughnutOpts" :height="260" />
-          </div>
         </div>
-      </template>
+      </div>
 
-      <!-- ===== Dashboards por área ===== -->
-      <template v-if="area">
-        <!-- TALLER -->
-        <div class="flex items-center gap-2 pt-2">
-          <span class="rounded-md bg-amber-100 px-2 py-1 text-xs font-bold uppercase tracking-wide text-amber-700">Taller</span>
-          <span class="text-xs text-slate-400">Flujo del área de servicio</span>
-        </div>
+      <!-- ========== TALLER ========== -->
+      <div v-if="area" v-show="tab === 'taller'" class="space-y-4">
+        <!-- Ingresos del mes desglosados en los 3 tipos + total -->
         <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Ingresos del mes</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-amber-600">{{ money(area.taller.revenueMonth) }}</p><p class="text-xs text-slate-400">MO {{ money(area.taller.laborMonth) }} · Rep. {{ money(area.taller.partsMonth) }}</p></div>
-          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Órdenes del mes</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-primary-800">{{ area.taller.ordersMonth }}</p><p class="text-xs text-slate-400">recibidas este mes</p></div>
-          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">En trabajo</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-amber-600">{{ area.taller.byStatus.EN_REPARACION }}</p><p class="text-xs text-slate-400">{{ area.taller.byStatus.RECIBIDA }} recibidas en cola</p></div>
-          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Entregadas</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-emerald-600">{{ area.taller.byStatus.ENTREGADA }}</p><p class="text-xs text-slate-400">histórico</p></div>
+          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Mano de obra (mes)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-amber-600">{{ money(area.taller.laborMonth) }}</p></div>
+          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Repuestos inventario (mes)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-sky-600">{{ money(area.taller.partsInventoryMonth) }}</p></div>
+          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Repuestos externos (mes)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-violet-600">{{ money(area.taller.partsExternalMonth) }}</p></div>
+          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Total ingresos (mes)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-emerald-600">{{ money(area.taller.revenueMonth) }}</p></div>
+        </div>
+        <!-- Cuadro compacto: conteo de órdenes -->
+        <div class="card flex flex-wrap items-center gap-x-8 gap-y-2 py-3 text-sm text-slate-600">
+          <span>Órdenes del mes: <b class="tabular-nums text-primary-800">{{ area.taller.ordersMonth }}</b></span>
+          <span>En trabajo: <b class="tabular-nums text-amber-600">{{ area.taller.byStatus.EN_REPARACION }}</b></span>
+          <span>Recibidas en cola: <b class="tabular-nums text-slate-700">{{ area.taller.byStatus.RECIBIDA }}</b></span>
+          <span>Entregadas (histórico): <b class="tabular-nums text-emerald-600">{{ area.taller.byStatus.ENTREGADA }}</b></span>
         </div>
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div class="card lg:col-span-2"><h3 class="mb-3 text-sm font-bold text-slate-700">Ingresos del taller (6 meses)</h3><ChartCanvas type="line" :data="tallerTrendChart" :options="chartOpts" :height="240" /></div>
           <div class="card"><h3 class="mb-3 text-sm font-bold text-slate-700">Órdenes por etapa</h3><ChartCanvas type="doughnut" :data="tallerStatusChart" :options="doughnutOpts" :height="240" /></div>
         </div>
+      </div>
 
-        <!-- REPUESTOS -->
-        <div class="flex items-center gap-2 pt-2">
-          <span class="rounded-md bg-sky-100 px-2 py-1 text-xs font-bold uppercase tracking-wide text-sky-700">Repuestos</span>
-          <span class="text-xs text-slate-400">Venta e inventario</span>
-        </div>
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Venta mostrador (mes)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-primary-800">{{ money(area.repuestos.mostradorMonth) }}</p><p class="text-xs text-slate-400">cliente final</p></div>
+      <!-- ========== REPUESTOS MOSTRADOR ========== -->
+      <div v-if="area" v-show="tab === 'repuestos'" class="space-y-4">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Repuestos Mostrador (mes)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-primary-800">{{ money(area.repuestos.mostradorMonth) }}</p><p class="text-xs text-slate-400">venta de repuestos facturada (cliente final)</p></div>
           <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Utilidad bruta (mes)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-emerald-600">{{ money(area.repuestos.grossProfitMonth) }}</p><p class="text-xs text-slate-400">margen {{ area.repuestos.marginPct == null ? '—' : area.repuestos.marginPct + '%' }}</p></div>
-          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Inventario (valor)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-primary-800">{{ money(area.repuestos.inventoryValue) }}</p><p class="text-xs text-slate-400">{{ area.repuestos.deadStockCount }} sin movimiento 90d</p></div>
-          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Alertas de stock</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-amber-600">{{ area.repuestos.lowStock }}</p><p class="text-xs text-slate-400">{{ area.repuestos.outOfStock }} sin stock</p></div>
-        </div>
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <div class="card lg:col-span-2"><h3 class="mb-3 text-sm font-bold text-slate-700">Top repuestos por ingreso (90 días)</h3><ChartCanvas type="bar" :data="repTopChart" :options="chartOpts" :height="260" /></div>
-          <div class="card"><h3 class="mb-3 text-sm font-bold text-slate-700">Mostrador vs consumo taller (mes)</h3><ChartCanvas type="doughnut" :data="repMostradorTallerChart" :options="doughnutOpts" :height="260" /></div>
-        </div>
-
-        <!-- MOTOS -->
-        <div class="flex items-center gap-2 pt-2">
-          <span class="rounded-md bg-emerald-100 px-2 py-1 text-xs font-bold uppercase tracking-wide text-emerald-700">Motos</span>
-          <span class="text-xs text-slate-400">Stock y ventas de motocicletas</span>
-        </div>
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Disponibles</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-primary-800">{{ area.motos.available }}</p><p class="text-xs text-slate-400">{{ money(area.motos.stockValue) }} en stock</p></div>
-          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Vendidas (mes)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-emerald-600">{{ area.motos.soldMonth }}</p><p class="text-xs text-slate-400">{{ money(area.motos.revenueMonth) }}</p></div>
-          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Utilidad (mes)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-emerald-600">{{ money(area.motos.grossProfitMonth) }}</p><p class="text-xs text-slate-400">margen {{ area.motos.marginPct == null ? '—' : area.motos.marginPct + '%' }}</p></div>
-          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Ingreso promedio</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-primary-800">{{ area.motos.soldMonth > 0 ? money(area.motos.revenueMonth / area.motos.soldMonth) : '—' }}</p><p class="text-xs text-slate-400">por moto vendida</p></div>
+          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Repuestos Valor Total</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-primary-800">{{ money(area.repuestos.inventoryValue) }}</p><p class="text-xs text-slate-400">stock × costo de todos los repuestos</p></div>
         </div>
         <div class="grid grid-cols-1 gap-4">
-          <div class="card"><h3 class="mb-3 text-sm font-bold text-slate-700">Modelos más vendidos (6 meses)</h3><ChartCanvas type="bar" :data="motosTopChart" :options="chartOpts" :height="260" /></div>
+          <div class="card"><h3 class="mb-3 text-sm font-bold text-slate-700">Top repuestos por ingreso (90 días)</h3><ChartCanvas type="bar" :data="repTopChart" :options="chartOpts" :height="260" /></div>
         </div>
-      </template>
+      </div>
 
+      <!-- ========== MOTOCICLETAS ========== -->
+      <div v-if="area" v-show="tab === 'motos'" class="space-y-4">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Disponibles</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-primary-800">{{ area.motos.available }}</p><p class="text-xs text-slate-400">{{ money(area.motos.stockValue) }} en stock</p></div>
+          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Vendidas (mes)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-emerald-600">{{ area.motos.soldMonth }}</p><p class="text-xs text-slate-400">{{ money(area.motos.revenueMonth) }} facturado</p></div>
+          <div class="card"><p class="text-xs font-medium uppercase text-slate-400">Utilidad (mes)</p><p class="mt-1.5 text-2xl font-bold tabular-nums text-emerald-600">{{ money(area.motos.grossProfitMonth) }}</p><p class="text-xs text-slate-400">margen {{ area.motos.marginPct == null ? '—' : area.motos.marginPct + '%' }}</p></div>
+        </div>
+        <div class="grid grid-cols-1 gap-4">
+          <div class="card">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <h3 class="text-sm font-bold text-slate-700">Modelos vendidos</h3>
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                  <button class="rounded-md px-3 py-1 font-medium transition" :class="motosMetric === 'count' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'" @click="motosMetric = 'count'">Cantidad</button>
+                  <button class="rounded-md px-3 py-1 font-medium transition" :class="motosMetric === 'revenue' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'" @click="motosMetric = 'revenue'">Monto</button>
+                </div>
+                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                  <button v-for="p in [1, 3, 6]" :key="p" class="rounded-md px-3 py-1 font-medium transition" :class="motosPeriod === p ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'" @click="motosPeriod = p as 1 | 3 | 6">{{ p }} {{ p === 1 ? 'mes' : 'meses' }}</button>
+                </div>
+              </div>
+            </div>
+            <ChartCanvas type="bar" :data="motosModelChart" :options="chartOpts" :height="280" />
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== GENERAL: resto del tablero ========== -->
+      <div v-show="tab === 'general'" class="space-y-6">
       <!-- ==== Los 2 gráficos ==== -->
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <!-- Gráfico 1: tendencia de ventas (barras) -->
@@ -416,6 +437,8 @@ const motosTopChart = computed(() => {
           </tbody>
         </table>
       </div>
+      </div>
+      <!-- /GENERAL -->
     </div>
   </DefaultLayout>
 </template>

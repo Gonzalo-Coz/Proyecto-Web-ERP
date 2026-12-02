@@ -70,9 +70,22 @@ final class DashboardService
     private function tallerArea(): array
     {
         $counts = $this->db->fetchAllKeyValue("SELECT status, COUNT(*) FROM service_orders WHERE status <> 'ANULADA' GROUP BY status");
-        $mes = "s.channel = 'TALLER' AND s.status = 'COMPLETADA' AND s.sale_date >= date_trunc('month', CURRENT_DATE)::date";
-        $labor = (float) $this->scalar("SELECT COALESCE(SUM(si.line_total),0) FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE $mes AND si.description LIKE 'Mano de obra:%'");
-        $parts = (float) $this->scalar("SELECT COALESCE(SUM(si.line_total),0) FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE $mes AND si.description LIKE 'Repuesto:%'");
+
+        // Ingresos del mes desglosados por los 3 tipos, tomados de los ítems de la
+        // orden (que sí distinguen inventario de externo): LABOR = mano de obra,
+        // PART = repuesto de inventario, PART_FREE = repuesto externo. Solo órdenes
+        // facturadas (venta COMPLETADA) del mes; las de garantía no tienen venta.
+        $byType = $this->db->fetchAllKeyValue(
+            "SELECT soi.item_type, COALESCE(SUM(soi.line_total),0)
+             FROM service_order_items soi
+             JOIN service_orders o ON o.id = soi.service_order_id
+             JOIN sales s ON s.id = o.invoice_sale_id
+             WHERE s.status = 'COMPLETADA' AND s.sale_date >= date_trunc('month', CURRENT_DATE)::date
+             GROUP BY soi.item_type"
+        );
+        $labor = (float) ($byType['LABOR'] ?? 0);
+        $partsInv = (float) ($byType['PART'] ?? 0);
+        $partsExt = (float) ($byType['PART_FREE'] ?? 0);
 
         // Tendencia de ingresos del taller (6 meses).
         $trendRows = $this->db->fetchAllKeyValue(
@@ -89,8 +102,10 @@ final class DashboardService
             ],
             'ordersMonth' => (int) $this->scalar("SELECT COUNT(*) FROM service_orders WHERE status <> 'ANULADA' AND entry_date >= date_trunc('month', CURRENT_DATE)::date"),
             'laborMonth' => round($labor, 2),
-            'partsMonth' => round($parts, 2),
-            'revenueMonth' => round($labor + $parts, 2),
+            'partsInventoryMonth' => round($partsInv, 2),
+            'partsExternalMonth' => round($partsExt, 2),
+            'partsMonth' => round($partsInv + $partsExt, 2),
+            'revenueMonth' => round($labor + $partsInv + $partsExt, 2),
             'trend' => $this->fillMonths($trendRows),
         ];
     }
@@ -99,10 +114,13 @@ final class DashboardService
     private function repuestosArea(): array
     {
         $mes = "s.status = 'COMPLETADA' AND s.sale_date >= date_trunc('month', CURRENT_DATE)::date";
-        // Mostrador (cliente final) vs consumo interno (taller) — KPI 4.
-        $mostrador = (float) $this->scalar("SELECT COALESCE(SUM(si.line_total),0) FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE si.item_type = 'SPARE_PART' AND s.channel = 'MOSTRADOR' AND $mes");
-        // Utilidad bruta de repuestos (mostrador): ingresos - costo — KPI 3.
-        $cost = (float) $this->scalar("SELECT COALESCE(SUM(COALESCE(sp.purchase_price,0) * si.quantity),0) FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN spare_parts sp ON sp.id = si.spare_part_id WHERE si.item_type = 'SPARE_PART' AND s.channel = 'MOSTRADOR' AND $mes");
+        // Solo ventas de repuestos CON comprobante aceptado por SUNAT (se van sumando
+        // conforme se facturan).
+        $comp = "EXISTS (SELECT 1 FROM electronic_documents d WHERE d.sale_id = s.id AND d.status = 'ACEPTADO')";
+        // Repuestos vendidos por mostrador (cliente final), facturados.
+        $mostrador = (float) $this->scalar("SELECT COALESCE(SUM(si.line_total),0) FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE si.item_type = 'SPARE_PART' AND s.channel = 'MOSTRADOR' AND $mes AND $comp");
+        // Utilidad bruta de repuestos (mostrador): ingresos - costo, misma base facturada.
+        $cost = (float) $this->scalar("SELECT COALESCE(SUM(COALESCE(sp.purchase_price,0) * si.quantity),0) FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN spare_parts sp ON sp.id = si.spare_part_id WHERE si.item_type = 'SPARE_PART' AND s.channel = 'MOSTRADOR' AND $mes AND $comp");
         // Consumo interno (repuestos usados en taller, por descripción de la línea de servicio).
         $taller = (float) $this->scalar("SELECT COALESCE(SUM(si.line_total),0) FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE s.channel = 'TALLER' AND $mes AND si.description LIKE 'Repuesto:%'");
         $inv = $this->inventoryStats();
@@ -129,17 +147,31 @@ final class DashboardService
     /** MOTOS: stock disponible, vendidas del mes, ingresos, margen y top modelos. */
     private function motosArea(): array
     {
-        $mes = "s.status = 'COMPLETADA' AND s.sale_date >= date_trunc('month', CURRENT_DATE)::date";
+        // Vendidas del mes = SOLO motos vendidas con comprobante ACEPTADO (valor real).
+        $comp = "EXISTS (SELECT 1 FROM electronic_documents d WHERE d.sale_id = s.id AND d.status = 'ACEPTADO')";
+        $mesComp = "s.status = 'COMPLETADA' AND s.sale_date >= date_trunc('month', CURRENT_DATE)::date AND $comp";
         $available = (int) $this->scalar("SELECT COUNT(*) FROM motorcycle_units WHERE status = 'DISPONIBLE' AND deleted_at IS NULL");
         $stockValue = (float) $this->scalar("SELECT COALESCE(SUM(purchase_price),0) FROM motorcycle_units WHERE status = 'DISPONIBLE' AND deleted_at IS NULL");
-        $sold = $this->db->fetchAssociative("SELECT COUNT(*) AS n, COALESCE(SUM(si.line_total),0) AS rev FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE si.item_type = 'MOTORCYCLE_UNIT' AND $mes");
-        $cost = (float) $this->scalar("SELECT COALESCE(SUM(COALESCE(u.purchase_price,0)),0) FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN motorcycle_units u ON u.id = si.motorcycle_unit_id WHERE si.item_type = 'MOTORCYCLE_UNIT' AND $mes");
+        $sold = $this->db->fetchAssociative("SELECT COUNT(*) AS n, COALESCE(SUM(si.line_total),0) AS rev FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE si.item_type = 'MOTORCYCLE_UNIT' AND $mesComp");
+        $cost = (float) $this->scalar("SELECT COALESCE(SUM(COALESCE(u.purchase_price,0)),0) FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN motorcycle_units u ON u.id = si.motorcycle_unit_id WHERE si.item_type = 'MOTORCYCLE_UNIT' AND $mesComp");
         $rev = (float) ($sold['rev'] ?? 0);
-        $top = $this->db->fetchAllAssociative(
-            "SELECT m.model AS label, COUNT(*) AS n, ROUND(SUM(si.line_total),2) AS revenue
-             FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN motorcycle_units u ON u.id = si.motorcycle_unit_id JOIN motorcycle_models m ON m.id = u.model_id
-             WHERE si.item_type = 'MOTORCYCLE_UNIT' AND s.status = 'COMPLETADA' AND s.sale_date >= CURRENT_DATE - 180
-             GROUP BY m.model ORDER BY revenue DESC LIMIT 8",
+
+        // Modelos vendidos: cantidad y monto para ventanas de 1, 3 y 6 meses (el
+        // frontend alterna entre "cantidad / monto" y entre 1/3/6 meses con un switch).
+        $byModel = $this->db->fetchAllAssociative(
+            "SELECT m.model AS label,
+                    COUNT(*) FILTER (WHERE s.sale_date >= (CURRENT_DATE - interval '1 month')) AS cnt1,
+                    COUNT(*) FILTER (WHERE s.sale_date >= (CURRENT_DATE - interval '3 months')) AS cnt3,
+                    COUNT(*) AS cnt6,
+                    ROUND(COALESCE(SUM(si.line_total) FILTER (WHERE s.sale_date >= (CURRENT_DATE - interval '1 month')),0),2) AS rev1,
+                    ROUND(COALESCE(SUM(si.line_total) FILTER (WHERE s.sale_date >= (CURRENT_DATE - interval '3 months')),0),2) AS rev3,
+                    ROUND(COALESCE(SUM(si.line_total),0),2) AS rev6
+             FROM sale_items si JOIN sales s ON s.id = si.sale_id
+             JOIN motorcycle_units u ON u.id = si.motorcycle_unit_id
+             JOIN motorcycle_models m ON m.id = u.model_id
+             WHERE si.item_type = 'MOTORCYCLE_UNIT' AND s.status = 'COMPLETADA'
+               AND s.sale_date >= (CURRENT_DATE - interval '6 months')
+             GROUP BY m.model ORDER BY cnt6 DESC, rev6 DESC LIMIT 10",
         );
 
         return [
@@ -149,7 +181,7 @@ final class DashboardService
             'revenueMonth' => round($rev, 2),
             'grossProfitMonth' => round($rev - $cost, 2),
             'marginPct' => $rev > 0 ? round(($rev - $cost) / $rev * 100, 1) : null,
-            'topModels' => $top,
+            'byModel' => $byModel,
         ];
     }
 
