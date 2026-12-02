@@ -113,9 +113,24 @@ const abcChart = computed(() => {
 /* ===== Dashboards por área: TALLER, REPUESTOS, MOTOS ===== */
 const area = computed<any>(() => data.value?.areas ?? null)
 
+// Switches del gráfico de ingresos del taller: tipo (general / mano de obra /
+// repuestos inventario / repuestos externos) y periodo (1 / 3 / 6 meses).
+const tallerMetric = ref<'total' | 'labor' | 'partsInv' | 'partsExt'>('total')
+const tallerPeriod = ref<1 | 3 | 6>(6)
+const TALLER_METRICS = [
+  { key: 'total', label: 'General', color: '#f59e0b', fill: 'rgba(245,158,11,.12)' },
+  { key: 'labor', label: 'Mano de obra', color: '#d97706', fill: 'rgba(217,119,6,.12)' },
+  { key: 'partsInv', label: 'Rep. inventario', color: '#0ea5e9', fill: 'rgba(14,165,233,.12)' },
+  { key: 'partsExt', label: 'Rep. externos', color: '#8b5cf6', fill: 'rgba(139,92,246,.12)' },
+] as const
 const tallerTrendChart = computed(() => {
-  const t = area.value?.taller?.trend ?? []
-  return { labels: t.map((x: any) => x.label), datasets: [{ label: 'Ingresos taller', data: t.map((x: any) => num(x.total)), borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,.12)', fill: true, tension: 0.3 }] }
+  const all = (area.value?.taller?.trend ?? []) as any[]
+  const t = all.slice(-tallerPeriod.value)
+  const m = TALLER_METRICS.find((x) => x.key === tallerMetric.value) ?? TALLER_METRICS[0]
+  return {
+    labels: t.map((x: any) => x.label),
+    datasets: [{ label: m.label, data: t.map((x: any) => num(x[tallerMetric.value])), borderColor: m.color, backgroundColor: m.fill, fill: true, tension: 0.3 }],
+  }
 })
 const tallerStatusChart = computed(() => {
   const b = area.value?.taller?.byStatus ?? {}
@@ -252,7 +267,20 @@ const motosModelChart = computed(() => {
           <span>Entregadas (histórico): <b class="tabular-nums text-emerald-600">{{ area.taller.byStatus.ENTREGADA }}</b></span>
         </div>
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <div class="card lg:col-span-2"><h3 class="mb-3 text-sm font-bold text-slate-700">Ingresos del taller (6 meses)</h3><ChartCanvas type="line" :data="tallerTrendChart" :options="chartOpts" :height="240" /></div>
+          <div class="card lg:col-span-2">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <h3 class="text-sm font-bold text-slate-700">Ingresos del taller</h3>
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                  <button v-for="m in TALLER_METRICS" :key="m.key" class="rounded-md px-3 py-1 font-medium transition" :class="tallerMetric === m.key ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'" @click="tallerMetric = m.key">{{ m.label }}</button>
+                </div>
+                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                  <button v-for="p in [1, 3, 6]" :key="p" class="rounded-md px-3 py-1 font-medium transition" :class="tallerPeriod === p ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'" @click="tallerPeriod = p as 1 | 3 | 6">{{ p }} {{ p === 1 ? 'mes' : 'meses' }}</button>
+                </div>
+              </div>
+            </div>
+            <ChartCanvas type="line" :data="tallerTrendChart" :options="chartOpts" :height="240" />
+          </div>
           <div class="card"><h3 class="mb-3 text-sm font-bold text-slate-700">Órdenes por etapa</h3><ChartCanvas type="doughnut" :data="tallerStatusChart" :options="doughnutOpts" :height="240" /></div>
         </div>
       </div>

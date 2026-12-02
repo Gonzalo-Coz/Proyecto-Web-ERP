@@ -87,12 +87,28 @@ final class DashboardService
         $partsInv = (float) ($byType['PART'] ?? 0);
         $partsExt = (float) ($byType['PART_FREE'] ?? 0);
 
-        // Tendencia de ingresos del taller (6 meses).
-        $trendRows = $this->db->fetchAllKeyValue(
-            "SELECT to_char(date_trunc('month', s.sale_date), 'YYYY-MM'), COALESCE(SUM(s.total),0)
-             FROM sales s WHERE s.channel = 'TALLER' AND s.status = 'COMPLETADA'
-               AND s.sale_date >= (date_trunc('month', CURRENT_DATE) - interval '5 months')::date GROUP BY 1",
+        // Tendencia de ingresos del taller (6 meses) DESGLOSADA por tipo
+        // (mano de obra, repuestos de inventario, repuestos externos) además del
+        // total. Se toma de los ítems de las órdenes facturadas (venta COMPLETADA),
+        // igual criterio que los montos del mes, para que el gráfico pueda alternar
+        // entre General y cada tipo. El frontend recorta a 1/3/6 meses.
+        $trendRaw = $this->db->fetchAllAssociative(
+            "SELECT to_char(date_trunc('month', s.sale_date), 'YYYY-MM') AS ym,
+                    COALESCE(SUM(soi.line_total) FILTER (WHERE soi.item_type = 'LABOR'), 0) AS labor,
+                    COALESCE(SUM(soi.line_total) FILTER (WHERE soi.item_type = 'PART'), 0) AS parts_inv,
+                    COALESCE(SUM(soi.line_total) FILTER (WHERE soi.item_type = 'PART_FREE'), 0) AS parts_ext,
+                    COALESCE(SUM(soi.line_total), 0) AS total
+             FROM service_order_items soi
+             JOIN service_orders o ON o.id = soi.service_order_id
+             JOIN sales s ON s.id = o.invoice_sale_id
+             WHERE s.status = 'COMPLETADA'
+               AND s.sale_date >= (date_trunc('month', CURRENT_DATE) - interval '5 months')::date
+             GROUP BY 1"
         );
+        $trendMap = [];
+        foreach ($trendRaw as $r) {
+            $trendMap[$r['ym']] = $r;
+        }
 
         return [
             'byStatus' => [
@@ -106,8 +122,36 @@ final class DashboardService
             'partsExternalMonth' => round($partsExt, 2),
             'partsMonth' => round($partsInv + $partsExt, 2),
             'revenueMonth' => round($labor + $partsInv + $partsExt, 2),
-            'trend' => $this->fillMonths($trendRows),
+            'trend' => $this->fillMonthsTaller($trendMap),
         ];
+    }
+
+    /**
+     * Rellena 6 meses de la tendencia del taller desglosada por tipo.
+     * Cada punto trae: total, labor (mano de obra), partsInv (repuestos de
+     * inventario) y partsExt (repuestos externos). El frontend elige cuál graficar.
+     *
+     * @param array<string, array<string, mixed>> $map YYYY-MM => fila agregada
+     * @return list<array<string, mixed>>
+     */
+    private function fillMonthsTaller(array $map): array
+    {
+        $meses = ['1' => 'Ene', '2' => 'Feb', '3' => 'Mar', '4' => 'Abr', '5' => 'May', '6' => 'Jun', '7' => 'Jul', '8' => 'Ago', '9' => 'Set', '10' => 'Oct', '11' => 'Nov', '12' => 'Dic'];
+        $series = [];
+        $cursor = (new \DateTimeImmutable('first day of this month'))->modify('-5 months');
+        for ($i = 0; $i < 6; ++$i) {
+            $r = $map[$cursor->format('Y-m')] ?? [];
+            $series[] = [
+                'label' => $meses[(string) (int) $cursor->format('n')],
+                'total' => round((float) ($r['total'] ?? 0), 2),
+                'labor' => round((float) ($r['labor'] ?? 0), 2),
+                'partsInv' => round((float) ($r['parts_inv'] ?? 0), 2),
+                'partsExt' => round((float) ($r['parts_ext'] ?? 0), 2),
+            ];
+            $cursor = $cursor->modify('+1 month');
+        }
+
+        return $series;
     }
 
     /** REPUESTOS: venta por mostrador (mes), utilidad bruta, inventario y top productos. */
