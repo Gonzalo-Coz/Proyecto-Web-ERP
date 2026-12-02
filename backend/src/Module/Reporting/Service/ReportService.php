@@ -301,9 +301,10 @@ final class ReportService
             // Repuestos DE INVENTARIO usados en taller (líneas PART, ligadas a un repuesto).
             'tallerrepuestos' => [
                 'title' => 'Taller — Repuestos de Inventario Usados',
-                'columns' => $this->cols(['Orden', 'Fecha', 'Cliente', 'Código', 'Descripción', 'Cantidad', 'P. Unit.', 'Total', 'Estado orden']),
+                'columns' => $this->cols(['Orden', 'Fecha', 'Cliente', 'Motocicleta', 'Código', 'Descripción', 'Cantidad', 'P. Unit.', 'Total', 'Estado orden']),
                 'rows' => $this->db->fetchAllNumeric(
                     "SELECT o.order_number, o.entry_date, c.name,
+                            COALESCE(o.motorcycle_description, 'Unidad propia #' || o.motorcycle_unit_id, ''),
                             sp.part_code, soi.description, soi.quantity, soi.unit_price, soi.line_total,
                             o.status
                      FROM service_order_items soi
@@ -318,9 +319,10 @@ final class ReportService
             // Repuestos EXTERNOS usados en taller (líneas PART_FREE, texto libre, fuera de inventario).
             'tallerrepuestosext' => [
                 'title' => 'Taller — Repuestos Externos Usados',
-                'columns' => $this->cols(['Orden', 'Fecha', 'Cliente', 'Descripción', 'Cantidad', 'P. Unit.', 'Total', 'Estado orden']),
+                'columns' => $this->cols(['Orden', 'Fecha', 'Cliente', 'Motocicleta', 'Descripción', 'Cantidad', 'P. Unit.', 'Total', 'Estado orden']),
                 'rows' => $this->db->fetchAllNumeric(
                     "SELECT o.order_number, o.entry_date, c.name,
+                            COALESCE(o.motorcycle_description, 'Unidad propia #' || o.motorcycle_unit_id, ''),
                             soi.description, soi.quantity, soi.unit_price, soi.line_total, o.status
                      FROM service_order_items soi
                      JOIN service_orders o ON o.id = soi.service_order_id
@@ -333,9 +335,10 @@ final class ReportService
             // Mano de obra del taller (líneas LABOR). Horas = estimadas de la orden (opción A).
             'tallermanoobra' => [
                 'title' => 'Taller — Mano de Obra',
-                'columns' => $this->cols(['Orden', 'Fecha', 'Cliente', 'Trabajo', 'Horas (est.)', 'Cantidad', 'P. Unit.', 'Total', 'Mecánico', 'Estado orden']),
+                'columns' => $this->cols(['Orden', 'Fecha', 'Cliente', 'Motocicleta', 'Trabajo', 'Horas (est.)', 'Cantidad', 'P. Unit.', 'Total', 'Mecánico', 'Estado orden']),
                 'rows' => $this->db->fetchAllNumeric(
                     "SELECT o.order_number, o.entry_date, c.name,
+                            COALESCE(o.motorcycle_description, 'Unidad propia #' || o.motorcycle_unit_id, ''),
                             soi.description, COALESCE(o.estimated_hours::text, ''), soi.quantity, soi.unit_price, soi.line_total,
                             COALESCE(o.mechanic_name, ''), o.status
                      FROM service_order_items soi
