@@ -55,6 +55,18 @@ final class ReportController
         );
     }
 
+    #[Route('/{type}.xlsx', name: 'reports_generic_xlsx', methods: ['GET'], requirements: ['type' => '[a-z]+'])]
+    #[IsGranted('reports.main.view')]
+    public function genericXlsx(string $type, Request $request): Response
+    {
+        [$from, $to] = $this->dateRange($request);
+
+        return $this->xlsx(
+            $this->reportService->reportXlsx($type, $from, $to),
+            $type.'.xlsx',
+        );
+    }
+
     /** @return array{0: string, 1: string} */
     private function dateRange(Request $request): array
     {

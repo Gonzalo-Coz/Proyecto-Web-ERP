@@ -163,6 +163,32 @@ function currentLabel(): string {
   return 'reporte'
 }
 
+/**
+ * Descarga genérica: el backend arma un .xlsx REAL (OpenXML) para cualquier
+ * reporte. Antes se generaba un HTML con extensión .xls, lo que hacía que Excel
+ * pidiera confirmación ("el formato y la extensión no coinciden") y que en móviles
+ * u otros equipos no se mostrara el contenido. Ahora es un Excel verdadero.
+ */
+async function downloadGeneric(): Promise<void> {
+  downloadingYamaha.value = true
+  try {
+    const params = usesDateRange.value ? { from: filters.from, to: filters.to } : {}
+    const res = await api.get(`/reports/${filters.type}.xlsx`, { params, responseType: 'blob' })
+    const blob = new Blob([res.data], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = exportFileName('xlsx')
+    link.click()
+    URL.revokeObjectURL(link.href)
+  } catch {
+    errorMsg.value = 'No se pudo generar el Excel.'
+  } finally {
+    downloadingYamaha.value = false
+  }
+}
+
 /** Exporta el reporte visible a Excel. Algunos usan una plantilla oficial (.xlsx). */
 function exportExcel(): void {
   const tpl = TEMPLATE_XLSX[filters.type]
@@ -171,20 +197,7 @@ function exportExcel(): void {
     return
   }
   if (!report.value) return
-  const esc = (v: unknown): string =>
-    String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  const head = '<tr>' + report.value.columns.map((c) => `<th>${esc(c.label)}</th>`).join('') + '</tr>'
-  const body = report.value.rows.map((r) => '<tr>' + r.map((v) => `<td>${esc(v)}</td>`).join('') + '</tr>').join('')
-  const html =
-    '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head>' +
-    `<body><table border="1">${head}${body}</table></body></html>`
-  // BOM para que Excel reconozca UTF-8 (tildes y ñ)
-  const blob = new Blob(['﻿' + html], { type: 'application/vnd.ms-excel' })
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = exportFileName('xls')
-  link.click()
-  URL.revokeObjectURL(link.href)
+  void downloadGeneric()
 }
 </script>
 

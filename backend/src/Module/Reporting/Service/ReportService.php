@@ -272,10 +272,13 @@ final class ReportService
                     "SELECT o.order_number,
                             CASE WHEN o.is_warranty THEN 'Garantía' ELSE 'Normal' END,
                             o.entry_date, c.name,
-                            COALESCE(o.motorcycle_description, 'Unidad propia #' || o.motorcycle_unit_id),
+                            COALESCE(o.motorcycle_description, NULLIF(TRIM(CONCAT(mb.name, ' ', mm.model, ' ', mm.model_year)), ''), ''),
                             o.mechanic_name, o.status, o.delivered_at,
                             COALESCE((SELECT SUM(i.line_total) FROM service_order_items i WHERE i.service_order_id = o.id), 0)
                      FROM service_orders o JOIN customers c ON c.id = o.customer_id
+                     LEFT JOIN motorcycle_units mu ON mu.id = o.motorcycle_unit_id
+                     LEFT JOIN motorcycle_models mm ON mm.id = mu.model_id
+                     LEFT JOIN catalog_items mb ON mb.id = mm.brand_id
                      WHERE o.entry_date BETWEEN :from AND :to
                      ORDER BY o.entry_date, o.id", $params,
                 ),
@@ -288,11 +291,14 @@ final class ReportService
                 'columns' => $this->cols(['Orden', 'Ingreso', 'Cliente', 'Motocicleta', 'Placa', 'Mecánico', 'Diagnóstico', 'Estado', 'Entregada', 'Valor referencial (sin cobro)']),
                 'rows' => $this->db->fetchAllNumeric(
                     "SELECT o.order_number, o.entry_date, c.name,
-                            COALESCE(o.motorcycle_description, 'Unidad propia #' || o.motorcycle_unit_id),
+                            COALESCE(o.motorcycle_description, NULLIF(TRIM(CONCAT(mb.name, ' ', mm.model, ' ', mm.model_year)), ''), ''),
                             COALESCE(o.plate, ''), COALESCE(o.mechanic_name, ''), COALESCE(o.diagnosis, ''),
                             o.status, o.delivered_at,
                             COALESCE((SELECT SUM(i.line_total) FROM service_order_items i WHERE i.service_order_id = o.id), 0)
                      FROM service_orders o JOIN customers c ON c.id = o.customer_id
+                     LEFT JOIN motorcycle_units mu ON mu.id = o.motorcycle_unit_id
+                     LEFT JOIN motorcycle_models mm ON mm.id = mu.model_id
+                     LEFT JOIN catalog_items mb ON mb.id = mm.brand_id
                      WHERE o.is_warranty = true AND o.status <> 'ANULADA'
                        AND o.entry_date BETWEEN :from AND :to
                      ORDER BY o.entry_date, o.id", $params,
@@ -304,13 +310,16 @@ final class ReportService
                 'columns' => $this->cols(['Orden', 'Fecha', 'Entrega', 'Cliente', 'Motocicleta', 'Código', 'Descripción', 'Cantidad', 'P. Unit.', 'Total', 'Estado orden']),
                 'rows' => $this->db->fetchAllNumeric(
                     "SELECT o.order_number, o.entry_date, o.delivered_at, c.name,
-                            COALESCE(o.motorcycle_description, 'Unidad propia #' || o.motorcycle_unit_id, ''),
+                            COALESCE(o.motorcycle_description, NULLIF(TRIM(CONCAT(mb.name, ' ', mm.model, ' ', mm.model_year)), ''), ''),
                             sp.part_code, soi.description, soi.quantity, soi.unit_price, soi.line_total,
                             o.status
                      FROM service_order_items soi
                      JOIN service_orders o ON o.id = soi.service_order_id
                      JOIN customers c ON c.id = o.customer_id
                      JOIN spare_parts sp ON sp.id = soi.spare_part_id
+                     LEFT JOIN motorcycle_units mu ON mu.id = o.motorcycle_unit_id
+                     LEFT JOIN motorcycle_models mm ON mm.id = mu.model_id
+                     LEFT JOIN catalog_items mb ON mb.id = mm.brand_id
                      WHERE soi.item_type = 'PART' AND o.status <> 'ANULADA'
                        AND o.entry_date BETWEEN :from AND :to
                      ORDER BY o.entry_date, o.order_number", $params,
@@ -322,11 +331,14 @@ final class ReportService
                 'columns' => $this->cols(['Orden', 'Fecha', 'Entrega', 'Cliente', 'Motocicleta', 'Descripción', 'Cantidad', 'P. Unit.', 'Total', 'Estado orden']),
                 'rows' => $this->db->fetchAllNumeric(
                     "SELECT o.order_number, o.entry_date, o.delivered_at, c.name,
-                            COALESCE(o.motorcycle_description, 'Unidad propia #' || o.motorcycle_unit_id, ''),
+                            COALESCE(o.motorcycle_description, NULLIF(TRIM(CONCAT(mb.name, ' ', mm.model, ' ', mm.model_year)), ''), ''),
                             soi.description, soi.quantity, soi.unit_price, soi.line_total, o.status
                      FROM service_order_items soi
                      JOIN service_orders o ON o.id = soi.service_order_id
                      JOIN customers c ON c.id = o.customer_id
+                     LEFT JOIN motorcycle_units mu ON mu.id = o.motorcycle_unit_id
+                     LEFT JOIN motorcycle_models mm ON mm.id = mu.model_id
+                     LEFT JOIN catalog_items mb ON mb.id = mm.brand_id
                      WHERE soi.item_type = 'PART_FREE' AND o.status <> 'ANULADA'
                        AND o.entry_date BETWEEN :from AND :to
                      ORDER BY o.entry_date, o.order_number", $params,
@@ -338,12 +350,15 @@ final class ReportService
                 'columns' => $this->cols(['Orden', 'Fecha', 'Entrega', 'Cliente', 'Motocicleta', 'Trabajo', 'Horas (est.)', 'Cantidad', 'P. Unit.', 'Total', 'Mecánico', 'Estado orden']),
                 'rows' => $this->db->fetchAllNumeric(
                     "SELECT o.order_number, o.entry_date, o.delivered_at, c.name,
-                            COALESCE(o.motorcycle_description, 'Unidad propia #' || o.motorcycle_unit_id, ''),
+                            COALESCE(o.motorcycle_description, NULLIF(TRIM(CONCAT(mb.name, ' ', mm.model, ' ', mm.model_year)), ''), ''),
                             soi.description, COALESCE(o.estimated_hours::text, ''), soi.quantity, soi.unit_price, soi.line_total,
                             COALESCE(o.mechanic_name, ''), o.status
                      FROM service_order_items soi
                      JOIN service_orders o ON o.id = soi.service_order_id
                      JOIN customers c ON c.id = o.customer_id
+                     LEFT JOIN motorcycle_units mu ON mu.id = o.motorcycle_unit_id
+                     LEFT JOIN motorcycle_models mm ON mm.id = mu.model_id
+                     LEFT JOIN catalog_items mb ON mb.id = mm.brand_id
                      WHERE soi.item_type = 'LABOR' AND o.status <> 'ANULADA'
                        AND o.entry_date BETWEEN :from AND :to
                      ORDER BY o.entry_date, o.order_number", $params,
@@ -682,6 +697,36 @@ final class ReportService
         $rep = $this->generate('stock', '1900-01-01', '2999-12-31');
 
         return $this->tabularXlsx('STOCK DE REPUESTOS', $rep['columns'], $rep['rows'], [], [6, 7, 8]);
+    }
+
+    /**
+     * Export .xlsx REAL (OpenXML) de cualquier reporte genérico. Reemplaza el viejo
+     * export del frontend que mandaba un HTML con extensión .xls (Excel pedía
+     * confirmación y en móviles/otros equipos no se abría).
+     *
+     * Las columnas de fecha y de número se detectan por el nombre del encabezado,
+     * para que los códigos (DNI, RUC, part_code, Nº de orden) se queden como texto
+     * y Excel no los convierta a notación científica ni les quite ceros.
+     */
+    public function reportXlsx(string $type, string $from, string $to): string
+    {
+        $rep = $this->generate($type, $from, $to);
+        $columns = $rep['columns'];
+
+        $dateCols = [];
+        $numCols = [];
+        foreach ($columns as $i => $col) {
+            $l = function_exists('mb_strtolower') ? mb_strtolower((string) $col['label']) : strtolower((string) $col['label']);
+            if (preg_match('/fecha|emisi|ingreso|entrega|vencim/u', $l) === 1) {
+                $dateCols[] = $i;
+            } elseif (preg_match('/total|precio|p\. ?unit|unit|cantidad|monto|importe|subtotal|igv|valor|stock|saldo|costo|descuento|horas/u', $l) === 1) {
+                $numCols[] = $i;
+            }
+        }
+
+        $title = (string) ($rep['title'] ?? 'Reporte');
+
+        return $this->tabularXlsx($title, $columns, $rep['rows'], $dateCols, $numCols);
     }
 
     /**
