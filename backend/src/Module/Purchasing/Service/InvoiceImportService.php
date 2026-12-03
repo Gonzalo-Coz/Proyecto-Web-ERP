@@ -67,6 +67,11 @@ final class InvoiceImportService
                 $m = $line['moto'];
                 $existing = $m['vin'] !== '' ? $this->unitRepository->findOneBy(['vin' => $m['vin']]) : null;
                 $dua = $duaByVin[strtoupper($m['vin'])] ?? null;
+                // Respaldo del DUA desde el texto del XML cuando el PDF no lo trae
+                // (proveedores que no usan el formato Yamaha). Se limpian los espacios.
+                $descDua = trim((string) ($m['dua'] ?? ''));
+                $duaNumber = $dua['dua'] ?? ($descDua !== '' ? (string) preg_replace('/\s+/', '', $descDua) : null);
+                $duaItem = $dua['item'] ?? null;
                 $motorcycles[] = [
                     'code' => $line['code'],
                     'description' => $line['description'],
@@ -80,8 +85,8 @@ final class InvoiceImportService
                     'netUnit' => (float) $line['netUnit'],
                     'costPen' => $cost,
                     'salePrice' => null,
-                    'duaNumber' => $dua['dua'] ?? null,
-                    'duaItem' => $dua['item'] ?? null,
+                    'duaNumber' => $duaNumber,
+                    'duaItem' => $duaItem,
                     'alreadyExists' => $existing !== null,
                 ];
             } else {

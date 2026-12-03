@@ -7,12 +7,18 @@ namespace App\Module\Purchasing\Service;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
- * Lee una factura electrónica de Yamaha (UBL 2.1 / SUNAT) y devuelve una
- * estructura normalizada: cabecera, proveedor y líneas clasificadas en
- * motocicletas (con VIN, motor, chasis, modelo, color, año) o repuestos.
+ * Lee una factura electrónica (UBL 2.1 / SUNAT) de un proveedor de motos y
+ * devuelve una estructura normalizada: cabecera, proveedor y líneas clasificadas
+ * en motocicletas (con VIN, motor, chasis, modelo, color, año) o repuestos.
+ *
+ * Soporta DOS formatos de proveedor para los datos de la moto:
+ *  1) Yamaha: cada dato va como AdditionalItemProperty (Nombre/Valor) en la línea.
+ *  2) Otros proveedores (p. ej. ATH-MOTO): todo va dentro del TEXTO de la
+ *     descripción, con el patrón "MARCA: ... MODELO: ... COLOR: ... VIN: ...
+ *     MOTOR: ...". Se usa como respaldo solo cuando faltan los campos del punto 1.
  *
  * El costo unitario neto se toma del valor de venta de la línea
- * (LineExtensionAmount / cantidad), que ya descuenta las rebajas de Yamaha.
+ * (LineExtensionAmount / cantidad), que ya descuenta las rebajas del proveedor.
  */
 final class YamahaInvoiceParser
 {
@@ -101,6 +107,22 @@ final class YamahaInvoiceParser
             }
         }
 
+        $description = $this->str($xp, 'cac:Item/cbc:Description', $line);
+
+        // Respaldo: si el proveedor NO mandó los datos como AdditionalItemProperty
+        // (p. ej. ATH-MOTO), se extraen del texto de la descripción. Solo se confía
+        // en ellos cuando hay un VIN válido, para no confundir un repuesto cuya
+        // descripción mencione "MOTOR:" con una motocicleta. Nunca sobrescribe lo
+        // que ya vino en los campos estructurados (Yamaha sigue igual).
+        $descProps = $this->propsFromDescription($description);
+        if (($descProps['vin'] ?? '') !== '') {
+            foreach ($descProps as $k => $v) {
+                if (!isset($props[$k]) || trim((string) $props[$k]) === '') {
+                    $props[$k] = $v;
+                }
+            }
+        }
+
         $vin = $this->prop($props, ['vin']);
         $isMoto = $vin !== '' || $this->prop($props, ['motor']) !== '';
 
@@ -115,7 +137,7 @@ final class YamahaInvoiceParser
         $out = [
             'kind' => $isMoto ? 'MOTORCYCLE' : 'SPARE_PART',
             'code' => $this->str($xp, 'cac:Item/cac:SellersItemIdentification/cbc:ID', $line),
-            'description' => $this->str($xp, 'cac:Item/cbc:Description', $line),
+            'description' => $description,
             'quantity' => $qty,
             'unitPriceGross' => $priceGross,
             'netUnit' => $netUnit,           // neto (sin IGV) para la compra
@@ -132,7 +154,69 @@ final class YamahaInvoiceParser
                 'vin' => $vin,
                 'chassis' => $this->prop($props, ['serie/chasis', 'serie', 'chasis']) ?: $vin,
                 'year' => $this->prop($props, ['año modelo', 'anio modelo', 'ano modelo']),
+                // DUA tomado del texto de la descripción (proveedores tipo ATH-MOTO).
+                // Es respaldo: si la factura trae el PDF de Yamaha, ese DUA tiene prioridad.
+                'dua' => $this->prop($props, ['dua']),
             ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Extrae los datos de la moto desde el texto libre de la descripción cuando el
+     * proveedor no los manda como campos estructurados. Reconoce el patrón
+     * "ETIQUETA: valor", donde el valor abarca hasta la siguiente etiqueta conocida
+     * (así el valor puede tener espacios y paréntesis, p. ej. "DUAL 250 (EFI and ABS)").
+     *
+     * Las claves devueltas coinciden con las que usa prop() (marca, modelo, color,
+     * vin, motor, serie/chasis, año modelo…), de modo que el resto del flujo no cambia.
+     *
+     * @return array<string, string>
+     */
+    private function propsFromDescription(string $desc): array
+    {
+        $desc = trim($desc);
+        if ($desc === '') {
+            return [];
+        }
+
+        // Etiquetas reconocidas. Las variantes más largas van primero para que la
+        // alternancia no corte de más (SERIE/CHASIS antes que SERIE; AÑO MODELO antes que AÑO).
+        $labels = 'MARCA|MODELO|COLOR|VIN|MOTOR|SERIE\/CHASIS|CHASIS|SERIE|DUA|A[ÑN]O\s+MODELO|A[ÑN]O';
+
+        $parts = preg_split(
+            '/\b('.$labels.')\s*:\s*/iu',
+            $desc,
+            -1,
+            PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY,
+        );
+        if ($parts === false) {
+            return [];
+        }
+
+        $out = [];
+        $count = count($parts);
+        for ($i = 0; $i < $count - 1; ++$i) {
+            $label = mb_strtolower(trim((string) preg_replace('/\s+/', ' ', $parts[$i])));
+            if (!in_array($label, ['marca', 'modelo', 'color', 'vin', 'motor', 'serie/chasis', 'chasis', 'serie', 'dua', 'año modelo', 'ano modelo', 'año', 'ano'], true)) {
+                continue;
+            }
+            if (isset($out[$label])) {
+                continue;
+            }
+            $value = trim((string) $parts[$i + 1]);
+            if ($label === 'vin') {
+                // El VIN no lleva espacios internos; se normaliza en mayúsculas.
+                $value = strtoupper((string) preg_replace('/\s+/', '', $value));
+                // Debe parecer un VIN real para considerarlo válido.
+                if (preg_match('/^[A-Z0-9]{11,17}$/', $value) !== 1) {
+                    continue;
+                }
+            }
+            if ($value !== '') {
+                $out[$label] = $value;
+            }
         }
 
         return $out;
