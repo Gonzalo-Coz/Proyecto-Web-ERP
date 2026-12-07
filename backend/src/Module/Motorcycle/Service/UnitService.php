@@ -32,7 +32,10 @@ final class UnitService
     public function list(int $page, int $perPage, string $search, string $sort, string $direction, string $status): array
     {
         $page = max(1, $page);
-        $perPage = min(100, max(1, $perPage));
+        // Tope alto (igual que clientes/repuestos): el selector de recepción del taller
+        // carga todas las unidades para poder encontrar y autoseleccionar la moto que
+        // compró un cliente, aunque esté fuera de las primeras 100.
+        $perPage = min(5000, max(1, $perPage));
         $sort = in_array($sort, self::SORTABLE, true) ? $sort : 'internalCode';
         $direction = strtolower($direction) === 'desc' ? 'DESC' : 'ASC';
 
