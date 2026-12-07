@@ -48,6 +48,13 @@ function onDocTypeChange(): void {
 }
 const issueError = ref('')
 const issuing = ref(false)
+// Búsqueda de la venta a facturar: consulta al servidor por nombre de cliente,
+// número de venta o documento, sobre TODAS las ventas completadas (no solo las
+// últimas), para poder emitir comprobantes de ventas antiguas o de cotizaciones
+// que se aprobaron días después.
+const issueSearch = ref('')
+const issueLoading = ref(false)
+let issueDebounce: ReturnType<typeof setTimeout> | undefined
 
 const detail = ref<InvoiceDocument | null>(null)
 const toast = useToast()
@@ -76,13 +83,40 @@ function onSearch(): void {
   debounce = setTimeout(() => load(1), 300)
 }
 
+/** Trae las ventas completadas que se pueden facturar (con búsqueda en el servidor). */
+async function loadIssuableSales(): Promise<void> {
+  issueLoading.value = true
+  try {
+    const sales = await saleService.list({
+      page: 1,
+      perPage: 100,
+      search: issueSearch.value.trim(),
+      sort: 'saleDate',
+      direction: 'desc',
+      status: 'COMPLETADA',
+    })
+    issuableSales.value = sales.data
+    // Mantiene la selección si sigue estando; si no, toma la primera de la lista filtrada.
+    if (!filteredSales.value.some((s) => s.id === issueForm.saleId)) {
+      issueForm.saleId = filteredSales.value[0]?.id ?? 0
+    }
+  } finally {
+    issueLoading.value = false
+  }
+}
+
+function onIssueSearch(): void {
+  clearTimeout(issueDebounce)
+  issueDebounce = setTimeout(() => void loadIssuableSales(), 300)
+}
+
 async function openIssue(): Promise<void> {
-  const sales = await saleService.list({ page: 1, perPage: 100, search: '', sort: 'saleDate', direction: 'desc', status: 'COMPLETADA' })
-  issuableSales.value = sales.data
+  issueSearch.value = ''
   issueForm.docType = '03'
-  issueForm.saleId = filteredSales.value[0]?.id ?? 0
+  issueForm.saleId = 0
   issueError.value = ''
   issueModal.value = true
+  await loadIssuableSales()
 }
 
 async function doIssue(): Promise<void> {
@@ -205,17 +239,33 @@ onMounted(() => {
             <option value="01">Factura Electrónica (requiere RUC)</option>
           </select>
         </FormField>
+        <FormField label="Buscar venta (cliente, número o documento)">
+          <input
+            v-model="issueSearch"
+            type="search"
+            class="form-input"
+            placeholder="Escribe el nombre del cliente, número de venta o DNI/RUC…"
+            @input="onIssueSearch"
+          />
+          <p class="mt-1 text-xs text-gray-500">
+            Busca en todas las ventas completadas, incluidas las antiguas o cotizaciones aprobadas después.
+          </p>
+        </FormField>
         <FormField label="Venta completada" required>
-          <select v-model.number="issueForm.saleId" class="form-input">
+          <select v-model.number="issueForm.saleId" class="form-input" size="8">
             <option v-for="s in filteredSales" :key="s.id" :value="s.id">
-              {{ s.saleNumber }} — {{ s.customerName }} ({{ s.currency === 'USD' ? 'US$' : 'S/' }} {{ s.total }})
+              {{ s.saleNumber }} — {{ s.customerName }} · {{ s.saleDate }} ({{ s.currency === 'USD' ? 'US$' : 'S/' }} {{ s.total }})
             </option>
           </select>
-          <p v-if="filteredSales.length === 0" class="mt-1 text-xs text-amber-600">
-            {{ issueForm.docType === '01'
-              ? 'No hay ventas con cliente RUC para emitir factura.'
-              : 'No hay ventas para boleta (todas son de clientes con RUC).' }}
+          <p v-if="issueLoading" class="mt-1 text-xs text-gray-400">Cargando ventas…</p>
+          <p v-else-if="filteredSales.length === 0" class="mt-1 text-xs text-amber-600">
+            {{ issueSearch.trim() !== ''
+              ? 'Ninguna venta coincide con la búsqueda para este tipo de comprobante.'
+              : issueForm.docType === '01'
+                ? 'No hay ventas con cliente RUC para emitir factura.'
+                : 'No hay ventas para boleta (todas son de clientes con RUC).' }}
           </p>
+          <p v-else class="mt-1 text-xs text-gray-500">{{ filteredSales.length }} venta(s) disponible(s).</p>
         </FormField>
         <p class="text-xs text-gray-500">
           El comprobante se enviará a <strong>NubeFact</strong> (según el ambiente configurado). Obtendrá su estado real
