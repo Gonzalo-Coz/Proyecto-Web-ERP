@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onActivated, onMounted, reactive, ref } from 'vue'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
 import DataTable from '@/components/ui/DataTable.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -235,13 +235,18 @@ async function confirmDelete(): Promise<void> {
 
 const importOpen = ref(false)
 
-onMounted(async () => {
-  await load()
+/** Trae el tipo de cambio del día (venta) para convertir US$ → S/ en pantalla. */
+async function loadDayRate(): Promise<void> {
   try {
     dayRate.value = (await api.get('/exchange-rate')).data.sell
   } catch {
     dayRate.value = null
   }
+}
+
+onMounted(async () => {
+  await load()
+  await loadDayRate()
   try {
     suppliers.value = (await supplierService.list({ page: 1, perPage: 100, search: '', sort: 'businessName', direction: 'asc' })).data.filter((s) => s.isActive)
     regSupplierId.value = suppliers.value[0]?.id ?? null
@@ -250,6 +255,19 @@ onMounted(async () => {
   }
   const modelsResult = await modelService.list({ page: 1, perPage: 100, search: '', sort: 'model', direction: 'asc' })
   models.value = modelsResult.data.filter((m) => m.isActive)
+})
+
+// keep-alive mantiene la vista viva: al volver a ella (p. ej. tras cambiar el
+// tipo de cambio en Configuración) se refresca el T.C. y la lista, para que los
+// montos en soles de las motos ya subidas se ajusten en tiempo real.
+let unitsReady = false
+onActivated(() => {
+  if (!unitsReady) {
+    unitsReady = true
+    return
+  }
+  void loadDayRate()
+  void load()
 })
 </script>
 
