@@ -496,7 +496,7 @@ final class ReportService
                      FROM spare_parts sp
                      LEFT JOIN catalog_items b ON b.id = sp.brand_id
                      LEFT JOIN catalog_items c ON c.id = sp.category_id
-                     WHERE sp.deleted_at IS NULL AND sp.is_active = true AND sp.stock <= GREATEST(sp.min_stock, 3)
+                     WHERE sp.deleted_at IS NULL AND sp.is_active = true AND sp.stock <= 3
                      ORDER BY sp.stock ASC, sp.description",
                 ),
             ],

@@ -455,9 +455,6 @@ onMounted(async () => {
           </div>
         </FormField>
         <div class="grid grid-cols-3 gap-4">
-          <FormField label="Stock Mínimo">
-            <input v-model.number="form.minStock" type="number" class="form-input" min="0" />
-          </FormField>
           <FormField :label="`Precio Compra (${priceCurrency === 'USD' ? 'US$' : 'S/'})`">
             <input v-model.number="form.purchasePrice" type="number" step="0.01" class="form-input" min="0" />
             <p v-if="priceCurrency === 'USD' && dayRate" class="text-[10px] text-gray-400">= S/ {{ (toSoles(form.purchasePrice) ?? 0).toFixed(2) }}</p>

@@ -292,7 +292,8 @@ class SparePart implements SoftDeletableInterface
 
     public function isLowStock(): bool
     {
-        return $this->stock > 0 && $this->stock <= max($this->minStock, self::LOW_STOCK_FLOOR);
+        // Regla global: stock bajo = de 1 a 3 unidades (ya no depende de un mínimo por producto).
+        return $this->stock > 0 && $this->stock <= self::LOW_STOCK_FLOOR;
     }
 
     public function isOutOfStock(): bool

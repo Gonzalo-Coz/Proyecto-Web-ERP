@@ -61,9 +61,8 @@ final class SparePartService
             $qb->andWhere('c.id = :cat')->setParameter('cat', $categoryId);
         }
         if ($stockFilter === 'low') {
-            // Stock bajo: con stock > 0 y por debajo de su mínimo, o con pocas unidades
-            // (hasta el piso de 3) aunque el mínimo sea 0 → está por quedarse en 0.
-            $qb->andWhere('p.stock > 0 AND (p.stock <= p.minStock OR p.stock <= :lowFloor)')
+            // Stock bajo global: de 1 a 3 unidades (está por quedarse en 0).
+            $qb->andWhere('p.stock > 0 AND p.stock <= :lowFloor')
                 ->setParameter('lowFloor', \App\Module\Inventory\Entity\SparePart::LOW_STOCK_FLOOR);
         } elseif ($stockFilter === 'out') {
             $qb->andWhere('p.stock <= 0');
