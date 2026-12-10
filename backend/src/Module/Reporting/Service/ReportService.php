@@ -414,9 +414,12 @@ final class ReportService
                 ),
             ],
             // Inventario valorizado TOTAL (repuestos + motocicletas en stock) para el
-            // balance anual. Los repuestos se valorizan en soles (su costo ya está en
-            // soles); las motos en US$ se convierten con el tipo de cambio configurado
-            // para que el "Valorizado (S/)" sea totalizable en una sola moneda.
+            // balance anual. Los repuestos se valorizan al costo en soles. Las MOTOS se
+            // valorizan al PRECIO DE VENTA asignado (en soles, sin conversión): es el
+            // monto por el que se venderán, no el costo de compra convertido. El costo de
+            // compra y su moneda quedan igual en las columnas "Costo Unit." y "Moneda".
+            // Si una moto aún no tiene precio de venta asignado, se usa como respaldo el
+            // costo convertido con el tipo de cambio para que no quede en cero.
             'inventory' => [
                 'title' => 'Inventario Valorizado (Repuestos y Motos, a la fecha)',
                 'columns' => $this->cols(['Tipo', 'Código', 'Descripción', 'Categoría', 'Stock', 'Costo Unit.', 'Moneda', 'Valorizado (S/)']),
@@ -437,7 +440,10 @@ final class ReportService
                                TRIM(CONCAT(m.model, ' ', COALESCE(m.version, ''), ' · ', u.color, ' · VIN ', u.vin)) AS descr,
                                'MOTOCICLETA' AS categoria, 1 AS stock,
                                COALESCE(u.purchase_price, 0) AS costo, u.price_currency AS moneda,
-                               ROUND(COALESCE(u.purchase_price, 0) * CASE WHEN u.price_currency = 'USD' THEN CAST(:rate AS numeric) ELSE 1 END, 2) AS valorizado,
+                               ROUND(
+                                   CASE WHEN COALESCE(u.sale_price, 0) > 0 THEN u.sale_price
+                                        ELSE COALESCE(u.purchase_price, 0) * CASE WHEN u.price_currency = 'USD' THEN CAST(:rate AS numeric) ELSE 1 END
+                                   END, 2) AS valorizado,
                                2 AS orden, m.model AS sub
                         FROM motorcycle_units u JOIN motorcycle_models m ON m.id = u.model_id
                         WHERE u.deleted_at IS NULL AND u.status NOT IN ('VENDIDA', 'BAJA')
