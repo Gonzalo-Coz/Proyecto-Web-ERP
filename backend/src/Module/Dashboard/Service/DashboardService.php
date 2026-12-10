@@ -181,7 +181,7 @@ final class DashboardService
             'grossProfitMonth' => round($mostrador - $cost, 2),
             'marginPct' => $mostrador > 0 ? round(($mostrador - $cost) / $mostrador * 100, 1) : null,
             'inventoryValue' => $inv['inventoryValue'],
-            'lowStock' => (int) $this->scalar('SELECT COUNT(*) FROM spare_parts WHERE deleted_at IS NULL AND stock > 0 AND stock <= min_stock'),
+            'lowStock' => (int) $this->scalar('SELECT COUNT(*) FROM spare_parts WHERE deleted_at IS NULL AND stock > 0 AND stock <= GREATEST(min_stock, 3)'),
             'outOfStock' => (int) $this->scalar("SELECT COUNT(*) FROM spare_parts WHERE deleted_at IS NULL AND is_active = true AND stock <= 0"),
             'deadStockCount' => $inv['deadStockCount'],
             'topProducts' => $top,
@@ -524,7 +524,7 @@ final class DashboardService
         return [
             'motorcyclesAvailable' => (int) $this->scalar("SELECT COUNT(*) FROM motorcycle_units WHERE status = 'DISPONIBLE' AND deleted_at IS NULL"),
             'sparePartsActive' => (int) $this->scalar('SELECT COUNT(*) FROM spare_parts WHERE is_active = true AND deleted_at IS NULL'),
-            'lowStock' => (int) $this->scalar('SELECT COUNT(*) FROM spare_parts WHERE deleted_at IS NULL AND stock > 0 AND stock <= min_stock'),
+            'lowStock' => (int) $this->scalar('SELECT COUNT(*) FROM spare_parts WHERE deleted_at IS NULL AND stock > 0 AND stock <= GREATEST(min_stock, 3)'),
             'outOfStock' => (int) $this->scalar('SELECT COUNT(*) FROM spare_parts WHERE deleted_at IS NULL AND is_active = true AND stock <= 0'),
             'topSold' => $this->db->fetchAllAssociative(
                 "SELECT sp.description, SUM(-k.quantity) AS sold
@@ -592,7 +592,7 @@ final class DashboardService
             $alerts[] = ['level' => 'danger', 'message' => sprintf('%d repuesto(s) sin stock.', $out), 'link' => ['name' => 'spare-parts', 'query' => ['stock' => 'out']]];
         }
 
-        $low = (int) $this->scalar('SELECT COUNT(*) FROM spare_parts WHERE deleted_at IS NULL AND stock > 0 AND stock <= min_stock');
+        $low = (int) $this->scalar('SELECT COUNT(*) FROM spare_parts WHERE deleted_at IS NULL AND stock > 0 AND stock <= GREATEST(min_stock, 3)');
         if ($low > 0) {
             $alerts[] = ['level' => 'warning', 'message' => sprintf('%d repuesto(s) con stock bajo.', $low), 'link' => ['name' => 'spare-parts', 'query' => ['stock' => 'low']]];
         }

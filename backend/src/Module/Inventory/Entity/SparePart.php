@@ -68,6 +68,13 @@ class SparePart implements SoftDeletableInterface
 
     // --- Inventario (almacén único v1) ---
 
+    /**
+     * Piso de "stock bajo": aunque el stock mínimo del repuesto sea 0, cualquier
+     * repuesto con pocas unidades (de 1 a este valor) se marca como stock bajo,
+     * para avisar que está por quedarse en 0.
+     */
+    public const LOW_STOCK_FLOOR = 3;
+
     #[ORM\Column(options: ['default' => 0])]
     private int $stock = 0;
 
@@ -285,7 +292,7 @@ class SparePart implements SoftDeletableInterface
 
     public function isLowStock(): bool
     {
-        return $this->stock > 0 && $this->stock <= $this->minStock;
+        return $this->stock > 0 && $this->stock <= max($this->minStock, self::LOW_STOCK_FLOOR);
     }
 
     public function isOutOfStock(): bool
