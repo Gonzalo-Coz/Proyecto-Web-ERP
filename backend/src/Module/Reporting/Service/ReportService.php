@@ -422,13 +422,14 @@ final class ReportService
             // costo convertido con el tipo de cambio para que no quede en cero.
             'inventory' => [
                 'title' => 'Inventario Valorizado (Repuestos y Motos, a la fecha)',
-                'columns' => $this->cols(['Tipo', 'Código', 'Descripción', 'Categoría', 'Stock', 'Costo Unit.', 'Moneda', 'Valorizado (S/)']),
+                'columns' => $this->cols(['Tipo', 'Código', 'Descripción', 'Categoría', 'Stock', 'Costo Unit.', 'Moneda', 'Costo Total', 'Valorizado (S/)']),
                 'rows' => $this->db->fetchAllNumeric(
-                    "SELECT t.tipo, t.code, t.descr, t.categoria, t.stock, t.costo, t.moneda, t.valorizado
+                    "SELECT t.tipo, t.code, t.descr, t.categoria, t.stock, t.costo, t.moneda, t.costo_total, t.valorizado
                      FROM (
                         SELECT 'Repuesto' AS tipo, sp.internal_code AS code, sp.description AS descr,
                                COALESCE(c.name, '') AS categoria, sp.stock AS stock,
                                COALESCE(sp.purchase_price, 0) AS costo, 'PEN' AS moneda,
+                               ROUND(sp.stock * COALESCE(sp.purchase_price, 0), 2) AS costo_total,
                                ROUND(sp.stock * COALESCE(sp.purchase_price, 0), 2) AS valorizado,
                                1 AS orden, sp.description AS sub
                         FROM spare_parts sp LEFT JOIN catalog_items c ON c.id = sp.category_id
@@ -440,6 +441,7 @@ final class ReportService
                                TRIM(CONCAT(m.model, ' ', COALESCE(m.version, ''), ' · ', u.color, ' · VIN ', u.vin)) AS descr,
                                'MOTOCICLETA' AS categoria, 1 AS stock,
                                COALESCE(u.purchase_price, 0) AS costo, u.price_currency AS moneda,
+                               ROUND(COALESCE(u.purchase_price, 0) * 1, 2) AS costo_total,
                                ROUND(
                                    CASE WHEN COALESCE(u.sale_price, 0) > 0 THEN u.sale_price
                                         ELSE COALESCE(u.purchase_price, 0) * CASE WHEN u.price_currency = 'USD' THEN CAST(:rate AS numeric) ELSE 1 END
