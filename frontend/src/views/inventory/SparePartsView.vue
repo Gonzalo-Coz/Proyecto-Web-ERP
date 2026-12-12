@@ -30,7 +30,7 @@ const columns: TableColumn[] = [
   { key: 'description', label: 'Descripción', sortable: true },
   { key: 'categoryName', label: 'Categoría' },
   { key: 'stock', label: 'Stock', sortable: true },
-  { key: 'salePrice', label: 'Precio venta' },
+  { key: 'salePrice', label: 'Precio Unitario' },
 ]
 
 const rows = ref<SparePartItem[]>([])
