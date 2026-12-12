@@ -455,15 +455,18 @@ final class ReportService
                 ),
             ],
             // Stock de repuestos en el FORMATO YAMAHA (Información Retail Requerida).
-            // Es una foto del stock actual; Valor Inventario = costo unitario.
+            // Foto del stock actual valuado de DOS formas: al costo (precio de compra) y
+            // a precio de venta, cada uno con su total (stock × precio).
             'stock' => [
                 'title' => 'Stock de Repuestos (Formato Yamaha)',
-                'columns' => $this->cols(['Nro', 'Bloque', 'CL/RUC', 'Local', 'Código', 'Descripción', 'Cantidad en Stock', 'Valor Inventario', 'Monto Total Inventario']),
+                'columns' => $this->cols(['Nro', 'Bloque', 'CL/RUC', 'Local', 'Código', 'Descripción', 'Cantidad en Stock', 'Precio de Compra', 'Total Compra (S/)', 'Precio de Venta', 'Total Venta (S/)']),
                 'rows' => $this->db->fetchAllNumeric(
                     "SELECT ROW_NUMBER() OVER (ORDER BY sp.description), 'Stock', :ruc, :local,
                             sp.part_code, sp.description, sp.stock,
                             COALESCE(sp.purchase_price, 0),
-                            ROUND(sp.stock * COALESCE(sp.purchase_price, 0), 2)
+                            ROUND(sp.stock * COALESCE(sp.purchase_price, 0), 2),
+                            COALESCE(sp.sale_price, 0),
+                            ROUND(sp.stock * COALESCE(sp.sale_price, 0), 2)
                      FROM spare_parts sp
                      WHERE sp.deleted_at IS NULL AND sp.is_active = true
                      ORDER BY sp.description",
@@ -704,7 +707,7 @@ final class ReportService
     {
         $rep = $this->generate('stock', '1900-01-01', '2999-12-31');
 
-        return $this->tabularXlsx('STOCK DE REPUESTOS', $rep['columns'], $rep['rows'], [], [6, 7, 8]);
+        return $this->tabularXlsx('STOCK DE REPUESTOS', $rep['columns'], $rep['rows'], [], [6, 7, 8, 9, 10]);
     }
 
     /**
