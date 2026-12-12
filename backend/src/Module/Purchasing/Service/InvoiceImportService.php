@@ -239,22 +239,31 @@ final class InvoiceImportService
         // Normaliza espacios para no crear modelos "duplicados" por espaciado.
         $model = trim((string) preg_replace('/\s+/', ' ', $model));
         $model = $model !== '' ? $model : 'MODELO';
+        $yearInt = ctype_digit($year) ? (int) $year : (int) date('Y');
 
-        // Reutiliza un modelo existente (comparación sin distinguir mayúsculas).
+        // Marca normalizada a Tipo Título (ej. "yamaha"/"YAMAHA" → "Yamaha").
+        $brandName = trim($brand) !== '' ? trim($brand) : 'YAMAHA';
+        $brandName = mb_convert_case(mb_strtolower($brandName), MB_CASE_TITLE);
+        $brandItem = $this->catalogService->findOrCreateByName('brands', $brandName);
+
+        // Reutiliza un modelo existente por MARCA + NOMBRE + AÑO. El año es parte de la
+        // identidad del modelo: un mismo modelo de distinto año es un registro distinto.
+        // (Antes se buscaba solo por nombre, así que una moto 2027 tomaba el año de un
+        // modelo 2026 ya existente.)
         $existing = $this->modelRepository->createQueryBuilder('m')
-            ->where('LOWER(m.model) = LOWER(:name)')
+            ->where('m.brand = :brand')
+            ->andWhere('LOWER(m.model) = LOWER(:name)')
+            ->andWhere('m.modelYear = :year')
+            ->setParameter('brand', $brandItem)
             ->setParameter('name', $model)
+            ->setParameter('year', $yearInt)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
         if ($existing !== null) {
             return $existing;
         }
-        // Marca normalizada a Tipo Título (ej. "yamaha"/"YAMAHA" → "Yamaha").
-        $brandName = trim($brand) !== '' ? trim($brand) : 'YAMAHA';
-        $brandName = mb_convert_case(mb_strtolower($brandName), MB_CASE_TITLE);
-        $brandItem = $this->catalogService->findOrCreateByName('brands', $brandName);
-        $m = new MotorcycleModel($brandItem, $model, ctype_digit($year) ? (int) $year : (int) date('Y'));
+        $m = new MotorcycleModel($brandItem, $model, $yearInt);
         $this->entityManager->persist($m);
         $this->entityManager->flush();
 

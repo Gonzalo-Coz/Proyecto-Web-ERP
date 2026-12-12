@@ -153,7 +153,7 @@ final class YamahaInvoiceParser
                 'engine' => $this->prop($props, ['motor']),
                 'vin' => $vin,
                 'chassis' => $this->prop($props, ['serie/chasis', 'serie', 'chasis']) ?: $vin,
-                'year' => $this->prop($props, ['año modelo', 'anio modelo', 'ano modelo']),
+                'year' => $this->prop($props, ['año modelo', 'anio modelo', 'ano modelo', 'año', 'anio', 'ano']),
                 // DUA tomado del texto de la descripción (proveedores tipo ATH-MOTO).
                 // Es respaldo: si la factura trae el PDF de Yamaha, ese DUA tiene prioridad.
                 'dua' => $this->prop($props, ['dua']),
@@ -205,7 +205,9 @@ final class YamahaInvoiceParser
             if (isset($out[$label])) {
                 continue;
             }
-            $value = trim((string) $parts[$i + 1]);
+            // Limpia espacios y separadores "|" (el formato Yamaha separa los campos
+            // con " | ", que si no se quita deja valores como "2027 |" que no parsean).
+            $value = trim((string) $parts[$i + 1], " \t\r\n|");
             if ($label === 'vin') {
                 // El VIN no lleva espacios internos; se normaliza en mayúsculas.
                 $value = strtoupper((string) preg_replace('/\s+/', '', $value));
@@ -216,6 +218,19 @@ final class YamahaInvoiceParser
             }
             if ($value !== '') {
                 $out[$label] = $value;
+            }
+        }
+
+        // El VIN puede venir etiquetado como "Serie" o "Serie/Chasis" (formato Yamaha).
+        // Si no hubo un "VIN:" explícito pero la serie/chasis parece un VIN, se usa como VIN
+        // (así la descripción se reconoce como moto y se jalan año, color, etc.).
+        if (($out['vin'] ?? '') === '') {
+            foreach (['serie/chasis', 'serie', 'chasis'] as $k) {
+                $cand = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $out[$k] ?? ''));
+                if (preg_match('/^[A-Z0-9]{11,17}$/', $cand) === 1) {
+                    $out['vin'] = $cand;
+                    break;
+                }
             }
         }
 
