@@ -413,24 +413,25 @@ final class ReportService
                      ORDER BY u.entry_date, u.internal_code", $params,
                 ),
             ],
-            // Inventario valorizado TOTAL (repuestos + motocicletas en stock) para el
-            // balance anual. Los repuestos se valorizan al costo en soles. Las MOTOS se
-            // valorizan al PRECIO DE VENTA asignado (en soles, sin conversión): es el
-            // monto por el que se venderán, no el costo de compra convertido. El costo de
-            // compra y su moneda quedan igual en las columnas "Costo Unit." y "Moneda".
-            // Si una moto aún no tiene precio de venta asignado, se usa como respaldo el
-            // costo convertido con el tipo de cambio para que no quede en cero.
+            // Inventario valorizado TOTAL (repuestos + motocicletas en stock). Se separan
+            // dos lados claramente:
+            //  - COSTO (lo que se compró): "Costo Unit.", "Moneda" y "Costo Total" quedan
+            //    en la moneda de compra (US$ si la moto se subió en dólares, S/ si en soles).
+            //  - VENTA (a cuánto se vende): "Precio Venta (S/)" y "Valor Venta Total (S/)"
+            //    van en SOLES, tal cual el precio de venta asignado, SIN conversión.
+            // Los repuestos tienen su costo en soles; las motos pueden tener el costo en US$.
             'inventory' => [
                 'title' => 'Inventario Valorizado (Repuestos y Motos, a la fecha)',
-                'columns' => $this->cols(['Tipo', 'Código', 'Descripción', 'Categoría', 'Stock', 'Costo Unit.', 'Moneda', 'Costo Total', 'Valorizado (S/)']),
+                'columns' => $this->cols(['Tipo', 'Código', 'Descripción', 'Categoría', 'Stock', 'Costo Unit.', 'Moneda', 'Costo Total', 'Precio Venta (S/)', 'Valor Venta Total (S/)']),
                 'rows' => $this->db->fetchAllNumeric(
-                    "SELECT t.tipo, t.code, t.descr, t.categoria, t.stock, t.costo, t.moneda, t.costo_total, t.valorizado
+                    "SELECT t.tipo, t.code, t.descr, t.categoria, t.stock, t.costo, t.moneda, t.costo_total, t.precio_venta, t.valor_venta_total
                      FROM (
                         SELECT 'Repuesto' AS tipo, sp.internal_code AS code, sp.description AS descr,
                                COALESCE(c.name, '') AS categoria, sp.stock AS stock,
                                COALESCE(sp.purchase_price, 0) AS costo, 'PEN' AS moneda,
                                ROUND(sp.stock * COALESCE(sp.purchase_price, 0), 2) AS costo_total,
-                               ROUND(sp.stock * COALESCE(sp.purchase_price, 0), 2) AS valorizado,
+                               COALESCE(sp.sale_price, 0) AS precio_venta,
+                               ROUND(sp.stock * COALESCE(sp.sale_price, 0), 2) AS valor_venta_total,
                                1 AS orden, sp.description AS sub
                         FROM spare_parts sp LEFT JOIN catalog_items c ON c.id = sp.category_id
                         WHERE sp.deleted_at IS NULL
@@ -442,16 +443,13 @@ final class ReportService
                                'MOTOCICLETA' AS categoria, 1 AS stock,
                                COALESCE(u.purchase_price, 0) AS costo, u.price_currency AS moneda,
                                ROUND(COALESCE(u.purchase_price, 0) * 1, 2) AS costo_total,
-                               ROUND(
-                                   CASE WHEN COALESCE(u.sale_price, 0) > 0 THEN u.sale_price
-                                        ELSE COALESCE(u.purchase_price, 0) * CASE WHEN u.price_currency = 'USD' THEN CAST(:rate AS numeric) ELSE 1 END
-                                   END, 2) AS valorizado,
+                               COALESCE(u.sale_price, 0) AS precio_venta,
+                               ROUND(COALESCE(u.sale_price, 0) * 1, 2) AS valor_venta_total,
                                2 AS orden, m.model AS sub
                         FROM motorcycle_units u JOIN motorcycle_models m ON m.id = u.model_id
                         WHERE u.deleted_at IS NULL AND u.status NOT IN ('VENDIDA', 'BAJA')
                      ) t
                      ORDER BY t.orden, t.sub",
-                    ['rate' => (float) ($this->settings->get('tax.exchange_rate') ?: 1)],
                 ),
             ],
             // Stock de repuestos en el FORMATO YAMAHA (Información Retail Requerida).
