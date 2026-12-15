@@ -422,14 +422,15 @@ final class ReportService
             // Los repuestos tienen su costo en soles; las motos pueden tener el costo en US$.
             'inventory' => [
                 'title' => 'Inventario Valorizado (Repuestos y Motos, a la fecha)',
-                'columns' => $this->cols(['Tipo', 'Código', 'Descripción', 'Categoría', 'Stock', 'Costo Unit.', 'Moneda', 'Costo Total', 'Precio Venta (S/)', 'Valor Venta Total (S/)']),
+                'columns' => $this->cols(['Tipo', 'Código', 'Descripción', 'Categoría', 'Stock', 'Costo Unit.', 'Moneda', 'Costo Total', 'Costo Total S/ (TC 3.50)', 'Precio Venta (S/)', 'Valor Venta Total (S/)']),
                 'rows' => $this->db->fetchAllNumeric(
-                    "SELECT t.tipo, t.code, t.descr, t.categoria, t.stock, t.costo, t.moneda, t.costo_total, t.precio_venta, t.valor_venta_total
+                    "SELECT t.tipo, t.code, t.descr, t.categoria, t.stock, t.costo, t.moneda, t.costo_total, t.costo_soles, t.precio_venta, t.valor_venta_total
                      FROM (
                         SELECT 'Repuesto' AS tipo, sp.internal_code AS code, sp.description AS descr,
                                COALESCE(c.name, '') AS categoria, sp.stock AS stock,
                                COALESCE(sp.purchase_price, 0) AS costo, 'PEN' AS moneda,
                                ROUND(sp.stock * COALESCE(sp.purchase_price, 0), 2) AS costo_total,
+                               ROUND(sp.stock * COALESCE(sp.purchase_price, 0), 2) AS costo_soles,
                                COALESCE(sp.sale_price, 0) AS precio_venta,
                                ROUND(sp.stock * COALESCE(sp.sale_price, 0), 2) AS valor_venta_total,
                                1 AS orden, sp.description AS sub
@@ -443,6 +444,7 @@ final class ReportService
                                'MOTOCICLETA' AS categoria, 1 AS stock,
                                COALESCE(u.purchase_price, 0) AS costo, u.price_currency AS moneda,
                                ROUND(COALESCE(u.purchase_price, 0) * 1, 2) AS costo_total,
+                               ROUND(COALESCE(u.purchase_price, 0) * CASE WHEN u.price_currency = 'USD' THEN 3.50 ELSE 1 END, 2) AS costo_soles,
                                COALESCE(u.sale_price, 0) AS precio_venta,
                                ROUND(COALESCE(u.sale_price, 0) * 1, 2) AS valor_venta_total,
                                2 AS orden, m.model AS sub
