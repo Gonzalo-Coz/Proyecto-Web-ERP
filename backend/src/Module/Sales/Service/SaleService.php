@@ -522,19 +522,32 @@ final class SaleService
      */
     private function motorcycleDescription(\App\Module\Motorcycle\Entity\MotorcycleUnit $unit): string
     {
-        // Cada dato en su propia línea (etiquetado): se ve separado en el
-        // comprobante, no como una sola cadena.
-        $lines = [$unit->getModel()->getFullName()];
+        $model = $unit->getModel();
+        // Nombre del modelo (marca + modelo + versión), SIN el año (el año va en su
+        // propio campo "Año Modelo", como en la factura del fabricante).
+        $name = trim((string) preg_replace('/\s+/', ' ', sprintf(
+            '%s %s %s',
+            $model->getBrand()->getName(),
+            $model->getModel(),
+            $model->getVersion() ?? '',
+        )));
+
+        // Todos los datos de la moto, etiquetados, igual que en la factura: no se omite
+        // nada (modelo, serie/VIN, motor, año modelo, color, DUA e ítem DUA).
+        $lines = ['MOTOCICLETA '.$name];
         $lines[] = 'Serie/VIN: '.$unit->getVin();
         if ($unit->getEngineNumber() !== null && $unit->getEngineNumber() !== '') {
             $lines[] = 'Motor: '.$unit->getEngineNumber();
         }
+        $lines[] = 'Año Modelo: '.$model->getModelYear();
         $lines[] = 'Color: '.$unit->getColor();
-        if ($unit->getDuaNumber() !== null) {
-            $lines[] = 'DUA: '.$unit->getDuaNumber().($unit->getDuaItem() !== null ? '   Ítem: '.$unit->getDuaItem() : '');
+        if ($unit->getDuaNumber() !== null && $unit->getDuaNumber() !== '') {
+            $lines[] = 'DUA: '.$unit->getDuaNumber()
+                .($unit->getDuaItem() !== null && $unit->getDuaItem() !== '' ? '   Ítem DUA: '.$unit->getDuaItem() : '');
         }
 
-        return implode("\n", $lines);
+        // Tope de 250 (largo de la columna/descripción del comprobante), por si acaso.
+        return mb_substr(implode("\n", $lines), 0, 250);
     }
 
     public function toArray(Sale $s, bool $withDetail): array
