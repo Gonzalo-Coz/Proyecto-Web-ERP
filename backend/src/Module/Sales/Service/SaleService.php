@@ -523,31 +523,31 @@ final class SaleService
     private function motorcycleDescription(\App\Module\Motorcycle\Entity\MotorcycleUnit $unit): string
     {
         $model = $unit->getModel();
-        // Nombre del modelo (marca + modelo + versión), SIN el año (el año va en su
-        // propio campo "Año Modelo", como en la factura del fabricante).
+        // Nombre del modelo (modelo + versión), como el encabezado de la factura del
+        // fabricante: "MOTOCICLETA YZF155-A YZF-R15 ABS" (sin la marca ni el año aparte).
         $name = trim((string) preg_replace('/\s+/', ' ', sprintf(
-            '%s %s %s',
-            $model->getBrand()->getName(),
+            '%s %s',
             $model->getModel(),
             $model->getVersion() ?? '',
         )));
 
-        // Todos los datos de la moto, etiquetados, igual que en la factura: no se omite
-        // nada (modelo, serie/VIN, motor, año modelo, color, DUA e ítem DUA).
-        $lines = ['MOTOCICLETA '.$name];
-        $lines[] = 'Serie/VIN: '.$unit->getVin();
+        // Resto de datos en UNA sola línea separada por " | ", idéntico a la factura:
+        // Serie | Motor | Año Modelo | Color | DUA | Item DUA. No se omite nada.
+        $fields = ['Serie: '.$unit->getVin()];
         if ($unit->getEngineNumber() !== null && $unit->getEngineNumber() !== '') {
-            $lines[] = 'Motor: '.$unit->getEngineNumber();
+            $fields[] = 'Motor: '.$unit->getEngineNumber();
         }
-        $lines[] = 'Año Modelo: '.$model->getModelYear();
-        $lines[] = 'Color: '.$unit->getColor();
+        $fields[] = 'Año Modelo: '.$model->getModelYear();
+        $fields[] = 'Color: '.$unit->getColor();
         if ($unit->getDuaNumber() !== null && $unit->getDuaNumber() !== '') {
-            $lines[] = 'DUA: '.$unit->getDuaNumber()
-                .($unit->getDuaItem() !== null && $unit->getDuaItem() !== '' ? '   Ítem DUA: '.$unit->getDuaItem() : '');
+            $fields[] = 'DUA: '.$unit->getDuaNumber();
+            if ($unit->getDuaItem() !== null && $unit->getDuaItem() !== '') {
+                $fields[] = 'Item DUA: '.$unit->getDuaItem();
+            }
         }
 
         // Tope de 250 (largo de la columna/descripción del comprobante), por si acaso.
-        return mb_substr(implode("\n", $lines), 0, 250);
+        return mb_substr('MOTOCICLETA '.$name."\n".implode(' | ', $fields), 0, 250);
     }
 
     public function toArray(Sale $s, bool $withDetail): array
