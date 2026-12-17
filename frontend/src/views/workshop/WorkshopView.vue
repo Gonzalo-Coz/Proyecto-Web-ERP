@@ -1170,11 +1170,12 @@ onMounted(async () => {
           <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-primary-700">Mantenimiento programado</p>
           <table class="w-full text-left">
             <thead class="text-xs uppercase text-gray-500">
-              <tr><th class="py-1">Tipo</th><th class="py-1">Descripción</th><th class="py-1 text-right">Cant.</th><th class="py-1 text-right">P.Unit</th><th class="py-1 text-right">Total</th><th /></tr>
+              <tr><th class="py-1">Tipo</th><th class="py-1">Código</th><th class="py-1">Descripción</th><th class="py-1 text-right">Cant.</th><th class="py-1 text-right">P.Unit</th><th class="py-1 text-right">Total</th><th /></tr>
             </thead>
             <tbody>
               <tr v-for="i in planItems" :key="i.id" class="border-t border-gray-100">
                 <td class="py-1 text-xs">{{ i.itemType === 'LABOR' ? 'MANO DE OBRA' : 'REPUESTO' }}</td>
+                <td class="py-1 text-xs text-gray-500">{{ i.partCode || '—' }}</td>
                 <td class="py-1">{{ i.description }}</td>
                 <td class="py-1 text-right">
                   <input
@@ -1213,11 +1214,12 @@ onMounted(async () => {
           <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-700">Adicionales (repuestos y/o trabajos)</p>
           <table class="w-full text-left">
             <thead class="text-xs uppercase text-gray-500">
-              <tr><th class="py-1">Tipo</th><th class="py-1">Descripción</th><th class="py-1 text-right">Cant.</th><th class="py-1 text-right">P.Unit</th><th class="py-1 text-right">Total</th><th /></tr>
+              <tr><th class="py-1">Tipo</th><th class="py-1">Código</th><th class="py-1">Descripción</th><th class="py-1 text-right">Cant.</th><th class="py-1 text-right">P.Unit</th><th class="py-1 text-right">Total</th><th /></tr>
             </thead>
             <tbody>
               <tr v-for="i in extraItems" :key="i.id" class="border-t border-gray-100">
                 <td class="py-1 text-xs">{{ i.itemType === 'LABOR' ? 'MANO DE OBRA' : 'REPUESTO' }}</td>
+                <td class="py-1 text-xs text-gray-500">{{ i.partCode || '—' }}</td>
                 <td class="py-1">{{ i.description }}</td>
                 <td class="py-1 text-right">
                   <input

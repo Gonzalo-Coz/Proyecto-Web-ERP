@@ -850,6 +850,7 @@ final class WorkshopService
                 'id' => $i->getId(),
                 'itemType' => $i->getItemType(),
                 'sparePartId' => $i->getSparePart()?->getId(),
+                'partCode' => $i->getSparePart()?->getPartCode(),
                 'description' => $i->getDescription(),
                 'quantity' => $i->getQuantity(),
                 'unitPrice' => $i->getUnitPrice(),

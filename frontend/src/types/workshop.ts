@@ -15,6 +15,8 @@ export interface ServiceOrderItem {
   id: number
   itemType: 'PART' | 'PART_FREE' | 'LABOR'
   sparePartId: number | null
+  /** Código del repuesto (solo ítems PART de inventario); null en externos y mano de obra. */
+  partCode: string | null
   description: string
   quantity: number
   unitPrice: string

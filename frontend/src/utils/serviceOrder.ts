@@ -317,7 +317,7 @@ export function printServiceDelivery(o: ServiceOrderSummary, logo?: string): voi
   const extra = items.filter((i) => !i.fromPlan)
   const money = (n: number): string => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   const rowsOf = (list: typeof items): string =>
-    list.map((i) => `<tr><td>${i.itemType === 'PART' ? 'Repuesto' : 'Mano de obra'}</td><td>${esc(i.description)}</td><td class="r">${i.quantity}</td><td class="r">${esc(i.unitPrice)}</td><td class="r">${esc(i.lineTotal)}</td></tr>`).join('')
+    list.map((i) => `<tr><td>${i.itemType === 'PART' ? 'Repuesto' : 'Mano de obra'}</td><td>${esc(i.partCode || '—')}</td><td>${esc(i.description)}</td><td class="r">${i.quantity}</td><td class="r">${esc(i.unitPrice)}</td><td class="r">${esc(i.lineTotal)}</td></tr>`).join('')
 
   const moto = [o.motoBrand, o.motoModel, o.motoColor].filter(Boolean).join(' ') || (o.motorcycleLabel ?? '')
   const nextKm = o.nextMaintenanceKm ? `${o.nextMaintenanceKm.toLocaleString('es-PE')} km` : 'según el kilometraje o el uso del vehículo'
@@ -380,10 +380,10 @@ export function printServiceDelivery(o: ServiceOrderSummary, logo?: string): voi
     </div>
 
     ${plan.length ? `<div class="band">MANTENIMIENTO PROGRAMADO</div>
-    <table><thead><tr><th>Tipo</th><th>Descripción</th><th class="r">Cant.</th><th class="r">P.Unit</th><th class="r">Total</th></tr></thead><tbody>${rowsOf(plan)}</tbody></table>` : ''}
+    <table><thead><tr><th>Tipo</th><th>Código</th><th>Descripción</th><th class="r">Cant.</th><th class="r">P.Unit</th><th class="r">Total</th></tr></thead><tbody>${rowsOf(plan)}</tbody></table>` : ''}
 
     ${extra.length ? `<div class="band">TRABAJOS Y REPUESTOS ADICIONALES</div>
-    <table><thead><tr><th>Tipo</th><th>Descripción</th><th class="r">Cant.</th><th class="r">P.Unit</th><th class="r">Total</th></tr></thead><tbody>${rowsOf(extra)}</tbody></table>` : ''}
+    <table><thead><tr><th>Tipo</th><th>Código</th><th>Descripción</th><th class="r">Cant.</th><th class="r">P.Unit</th><th class="r">Total</th></tr></thead><tbody>${rowsOf(extra)}</tbody></table>` : ''}
 
     <p class="tot"><b>Total del servicio: ${money(Number(o.total))}</b></p>
 
