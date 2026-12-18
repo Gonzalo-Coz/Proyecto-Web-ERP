@@ -211,8 +211,9 @@ class SparePart implements SoftDeletableInterface
         $newStock = $this->stock + $delta;
         if ($newStock < 0) {
             throw new \DomainException(sprintf(
-                'Stock insuficiente de %s: disponible %d, solicitado %d.',
+                'Stock insuficiente de %s — %s: disponible %d, solicitado %d.',
                 $this->internalCode,
+                $this->description,
                 $this->stock,
                 abs($delta),
             ));

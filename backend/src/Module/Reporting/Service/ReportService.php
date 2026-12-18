@@ -17,7 +17,7 @@ final class ReportService
     public const TYPES = [
         'sales', 'purchases', 'cash', 'kardex', 'workshop', 'garantias',
         'tallerrepuestos', 'tallerrepuestosext', 'tallermanoobra', 'documents',
-        'customers', 'suppliers', 'motorcycles', 'inventory', 'stock', 'stockmotos', 'reposicion', 'utilities', 'audit',
+        'customers', 'suppliers', 'motorcycles', 'inventory', 'stock', 'stockmotos', 'reposicion', 'utilities', 'audit', 'tarjetas',
         'repuestosyamaha', 'repuestosvendidos', 'motosyamaha', 'stockventasmotos',
         'comprasrepuestos', 'comprasmotos',
     ];
@@ -362,6 +362,27 @@ final class ReportService
                      WHERE soi.item_type = 'LABOR' AND o.status <> 'ANULADA'
                        AND o.entry_date BETWEEN :from AND :to
                      ORDER BY o.entry_date, o.order_number", $params,
+                ),
+            ],
+            // Control del trámite de tarjeta de propiedad/placa (S/ 200, se cobra aparte
+            // del comprobante). Lista las ventas de moto con su estado (pagado/pendiente).
+            'tarjetas' => [
+                'title' => 'Tarjetas de Propiedad (trámite por moto)',
+                'columns' => $this->cols(['Venta', 'Fecha', 'Cliente', 'Motocicleta', 'Monto (S/)', 'Estado', 'Fecha de pago']),
+                'rows' => $this->db->fetchAllNumeric(
+                    "SELECT s.sale_number, s.sale_date, c.name,
+                            (SELECT CONCAT(mm.model, ' · VIN ', mu.vin)
+                             FROM sale_items si
+                             JOIN motorcycle_units mu ON mu.id = si.motorcycle_unit_id
+                             JOIN motorcycle_models mm ON mm.id = mu.model_id
+                             WHERE si.sale_id = s.id AND si.item_type = 'MOTORCYCLE_UNIT' LIMIT 1),
+                            200,
+                            CASE WHEN s.tarjeta_paid THEN 'Pagado' ELSE 'Pendiente' END,
+                            s.tarjeta_paid_at
+                     FROM sales s JOIN customers c ON c.id = s.customer_id
+                     WHERE s.status = 'COMPLETADA' AND s.tarjeta_applies = true
+                       AND s.sale_date BETWEEN :from AND :to
+                     ORDER BY s.tarjeta_paid, s.sale_date, s.id", $params,
                 ),
             ],
             'documents' => [

@@ -51,7 +51,7 @@ final class SaleService
     }
 
     /** @return array{data: list<array<string, mixed>>, meta: array<string, int>} */
-    public function list(int $page, int $perPage, string $search, string $sort, string $direction, string $status, int $customerId, bool $pendingOnly = false, string $channel = ''): array
+    public function list(int $page, int $perPage, string $search, string $sort, string $direction, string $status, int $customerId, bool $pendingOnly = false, string $channel = '', string $tarjeta = ''): array
     {
         $page = max(1, $page);
         $perPage = min(100, max(1, $perPage));
@@ -82,6 +82,12 @@ final class SaleService
         if ($pendingOnly) {
             $qb->andWhere("v.status = 'COMPLETADA' AND (v.total - v.paidAmount) > 0.009")
                 ->andWhere('EXISTS (SELECT 1 FROM App\Module\Invoicing\Entity\ElectronicDocument d WHERE d.sale = v AND d.status = \'ACEPTADO\')');
+        }
+        // Filtro de trámite de tarjeta de propiedad (solo ventas de moto).
+        if ($tarjeta === 'pending') {
+            $qb->andWhere("v.status = 'COMPLETADA' AND v.tarjetaApplies = true AND v.tarjetaPaid = false");
+        } elseif ($tarjeta === 'paid') {
+            $qb->andWhere('v.tarjetaApplies = true AND v.tarjetaPaid = true');
         }
 
         $paginator = new Paginator($qb->getQuery());
@@ -145,6 +151,19 @@ final class SaleService
 
             return $this->toArray($sale, true);
         });
+    }
+
+    /** Marca (o desmarca) el pago del trámite de tarjeta de propiedad/placa de una venta. */
+    public function setTarjetaPaid(int $id, bool $paid): array
+    {
+        $sale = $this->find($id);
+        if (!$sale->isTarjetaApplies()) {
+            throw new UnprocessableEntityHttpException('Esta venta no incluye motocicleta; no aplica el trámite de tarjeta.');
+        }
+        $sale->setTarjetaPaid($paid);
+        $this->entityManager->flush();
+
+        return $this->toArray($sale, false);
     }
 
     /** Cotización → Reserva: bloquea las unidades de moto (estado RESERVADA). */
@@ -443,7 +462,7 @@ final class SaleService
                 $part = $this->sparePartRepository->find((int) ($line['sparePartId'] ?? 0))
                     ?? throw new UnprocessableEntityHttpException(sprintf('Línea %d: repuesto no encontrado.', $position));
                 if ($enforceStock && $part->getStock() < $quantity) {
-                    throw new ConflictHttpException(sprintf('Línea %d: stock insuficiente de %s (disponible %d).', $position, $part->getInternalCode(), $part->getStock()));
+                    throw new ConflictHttpException(sprintf('Línea %d: stock insuficiente de %s — %s (disponible %d).', $position, $part->getInternalCode(), $part->getDescription(), $part->getStock()));
                 }
                 $item = new SaleItem($sale, 'SPARE_PART', $part->getDescription(), $quantity, $unitPrice, $discount, $discountPercent);
                 $item->setSparePart($part);
@@ -477,6 +496,12 @@ final class SaleService
             $this->entityManager->persist($item);
             $subtotal += $gross - $discount;
         }
+
+        // El trámite de tarjeta de propiedad/placa (S/ 200, aparte del comprobante)
+        // aplica solo si la venta incluye una motocicleta.
+        $sale->setTarjetaApplies($sale->getItems()->exists(
+            static fn ($k, SaleItem $i): bool => $i->getItemType() === 'MOTORCYCLE_UNIT',
+        ));
 
         // Precios CON IGV incluido (norma en tienda, Perú): la suma de las líneas
         // es el TOTAL a pagar; la base (op. gravada) y el IGV se calculan hacia
@@ -585,6 +610,11 @@ final class SaleService
             'paymentStatus' => $s->getPaymentStatus(),
             'reservationExpiresAt' => $s->getReservationExpiresAt()?->format('Y-m-d'),
             'completedAt' => $s->getCompletedAt()?->format(\DateTimeInterface::ATOM),
+            // Trámite de tarjeta de propiedad/placa (S/ 200, aparte del comprobante).
+            'tarjetaApplies' => $s->isTarjetaApplies(),
+            'tarjetaPaid' => $s->isTarjetaPaid(),
+            'tarjetaPaidAt' => $s->getTarjetaPaidAt()?->format('Y-m-d'),
+            'tarjetaFee' => Sale::TARJETA_FEE,
             'notes' => $s->getNotes(),
         ];
 

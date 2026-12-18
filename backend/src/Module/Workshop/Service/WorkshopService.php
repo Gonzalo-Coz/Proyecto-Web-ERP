@@ -594,7 +594,7 @@ final class WorkshopService
                 $part = $item->getSparePart();
                 if ($delta > 0) {
                     if ($part->getStock() < $delta) {
-                        throw new ConflictHttpException(sprintf('Stock insuficiente de %s (disponible %d).', $part->getInternalCode(), $part->getStock()));
+                        throw new ConflictHttpException(sprintf('Stock insuficiente de %s — %s (disponible %d).', $part->getInternalCode(), $part->getDescription(), $part->getStock()));
                     }
                     $this->stockService->registerMovement($part, 'TALLER', -$delta, null, sprintf('TALLER %s (ajuste)', $order->getOrderNumber()), null);
                 } elseif ($delta < 0) {

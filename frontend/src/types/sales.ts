@@ -57,6 +57,11 @@ export interface SaleSummary {
   paymentStatus: 'PENDIENTE' | 'PARCIAL' | 'PAGADO'
   reservationExpiresAt: string | null
   completedAt: string | null
+  /** Trámite de tarjeta de propiedad/placa (S/ 200, aparte del comprobante). */
+  tarjetaApplies?: boolean
+  tarjetaPaid?: boolean
+  tarjetaPaidAt?: string | null
+  tarjetaFee?: number
   notes: string | null
   igvIncluded?: boolean
   igvExempt?: boolean

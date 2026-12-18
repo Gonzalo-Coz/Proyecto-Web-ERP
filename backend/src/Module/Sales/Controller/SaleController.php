@@ -36,6 +36,7 @@ final class SaleController
             customerId: $request->query->getInt('customerId', 0),
             pendingOnly: $request->query->getBoolean('pending', false),
             channel: $request->query->getString('channel', ''),
+            tarjeta: $request->query->getString('tarjeta', ''),
         ));
     }
 
@@ -81,6 +82,15 @@ final class SaleController
     public function complete(int $id): JsonResponse
     {
         return new JsonResponse($this->saleService->complete($id));
+    }
+
+    #[Route('/{id<\d+>}/tarjeta', name: 'sales_set_tarjeta', methods: ['POST'])]
+    #[IsGranted('sales.list.edit')]
+    public function setTarjeta(int $id, Request $request): JsonResponse
+    {
+        $paid = (bool) ($request->toArray()['paid'] ?? true);
+
+        return new JsonResponse($this->saleService->setTarjetaPaid($id, $paid));
     }
 
     #[Route('/{id<\d+>}/payments', name: 'sales_add_payment', methods: ['POST'])]

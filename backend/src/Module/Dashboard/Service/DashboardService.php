@@ -597,6 +597,12 @@ final class DashboardService
             $alerts[] = ['level' => 'warning', 'message' => sprintf('%d repuesto(s) con stock bajo.', $low), 'link' => ['name' => 'spare-parts', 'query' => ['stock' => 'low']]];
         }
 
+        // Motos vendidas con el trámite de tarjeta de propiedad/placa aún pendiente de pago.
+        $tarjetaPend = (int) $this->scalar("SELECT COUNT(*) FROM sales WHERE status = 'COMPLETADA' AND tarjeta_applies = true AND tarjeta_paid = false");
+        if ($tarjetaPend > 0) {
+            $alerts[] = ['level' => 'warning', 'message' => sprintf('%d moto(s) con trámite de tarjeta de propiedad pendiente (S/ 200 c/u).', $tarjetaPend), 'link' => ['name' => 'sales', 'query' => ['tarjeta' => 'pending']]];
+        }
+
         // Caja mensual: solo avisa si la caja abierta es de un MES anterior (nuevo mes → cerrar y abrir otra).
         $oldSession = $this->db->fetchAssociative(
             "SELECT session_number FROM cash_sessions WHERE status = 'ABIERTA' AND date_trunc('month', opened_at) < date_trunc('month', CURRENT_DATE) LIMIT 1",

@@ -38,6 +38,7 @@ const columns: TableColumn[] = [
   { key: 'total', label: 'Total', sortable: true },
   { key: 'balance', label: 'Saldo' },
   { key: 'status', label: 'Estado', sortable: true },
+  { key: 'tarjeta', label: 'Tarjeta prop.' },
 ]
 
 const STATUS_COLORS: Record<SaleStatus, string> = {
@@ -52,6 +53,7 @@ const meta = ref<PageMeta | null>(null)
 const loading = ref(false)
 const statusFilter = ref('')
 const channelFilter = ref('') // '' | 'MOSTRADOR' | 'TALLER'
+const tarjetaFilter = ref('') // '' | 'pending' | 'paid'
 // Filtro "solo con saldo por cobrar" (desde el dashboard: ?pending=1).
 const pendingOnly = ref(false)
 const query = reactive({ page: 1, perPage: 10, search: '', sort: 'saleDate', direction: 'desc' as const })
@@ -267,11 +269,22 @@ const zoneMode = computed<'LOCAL' | 'AMAZONIA' | 'EXTERIOR'>({
 async function load(): Promise<void> {
   loading.value = true
   try {
-    const result = await saleService.list({ ...query, status: statusFilter.value, channel: channelFilter.value || undefined, pending: pendingOnly.value || undefined })
+    const result = await saleService.list({ ...query, status: statusFilter.value, channel: channelFilter.value || undefined, pending: pendingOnly.value || undefined, tarjeta: tarjetaFilter.value || undefined })
     rows.value = result.data
     meta.value = result.meta
   } finally {
     loading.value = false
+  }
+}
+
+/** Marca el trámite de tarjeta de propiedad de una venta como pagado (o pendiente). */
+async function markTarjeta(row: SaleSummary, paid: boolean): Promise<void> {
+  try {
+    await saleService.markTarjeta(row.id, paid)
+    await load()
+    toast.success(paid ? 'Trámite de tarjeta marcado como pagado.' : 'Trámite marcado como pendiente.')
+  } catch (e: any) {
+    toast.error(e.response?.data?.detail ?? 'No se pudo actualizar el trámite de tarjeta.')
   }
 }
 
@@ -552,6 +565,8 @@ async function confirmCancel(): Promise<void> {
 onMounted(async () => {
   // Desde el dashboard: mostrar solo ventas con saldo por cobrar.
   if (useRoute().query.pending === '1') pendingOnly.value = true
+  // Desde la alerta de tarjetas de propiedad pendientes.
+  if (useRoute().query.tarjeta === 'pending') tarjetaFilter.value = 'pending'
   await load()
   customers.value = (await customerService.list({ page: 1, perPage: 5000, search: '', sort: 'name', direction: 'asc' })).data
   // Cliente genérico "Público General" (boleta simple): garantiza que esté disponible arriba de la lista.
@@ -633,6 +648,23 @@ onMounted(async () => {
         <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium" :class="STATUS_COLORS[(row as unknown as SaleSummary).status]">
           {{ row.status }}
         </span>
+      </template>
+      <template #cell-tarjeta="{ row }">
+        <template v-if="(row as unknown as SaleSummary).tarjetaApplies">
+          <span v-if="(row as unknown as SaleSummary).tarjetaPaid" class="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800" :title="`Pagado el ${(row as unknown as SaleSummary).tarjetaPaidAt ?? ''}`">
+            Pagado
+          </span>
+          <button
+            v-else-if="auth.can('sales.list.edit')"
+            class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 hover:brightness-95"
+            title="Marcar como pagado el trámite de tarjeta de propiedad (S/ 200)"
+            @click="markTarjeta(row as unknown as SaleSummary, true)"
+          >
+            Pendiente · marcar pagado
+          </button>
+          <span v-else class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">Pendiente</span>
+        </template>
+        <span v-else class="text-gray-300">—</span>
       </template>
       <template #cell-total="{ row }">
         {{ row.currency === 'USD' ? 'US$' : 'S/' }} {{ row.total }}

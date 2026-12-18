@@ -15,6 +15,7 @@ const REPORT_GROUPS = [
       { key: 'repuestosyamaha', label: 'Ventas de Repuestos — Detalle (Formato Yamaha)' },
       { key: 'repuestosvendidos', label: 'Ventas de Repuestos — Consolidado por producto' },
       { key: 'motosyamaha', label: 'Ventas de Motos — Detalle interno' },
+      { key: 'tarjetas', label: 'Tarjetas de Propiedad — Pagos y pendientes' },
       { key: 'utilities', label: 'Utilidades — Margen de ganancia' },
     ],
   },

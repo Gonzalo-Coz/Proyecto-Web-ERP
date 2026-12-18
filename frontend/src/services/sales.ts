@@ -3,8 +3,12 @@ import type { ListQuery, Paginated } from '@/types/common'
 import type { SalePayload, SaleSummary } from '@/types/sales'
 
 export const saleService = {
-  list(query: ListQuery & { status?: string; customerId?: number; pending?: boolean; channel?: string }): Promise<Paginated<SaleSummary>> {
+  list(query: ListQuery & { status?: string; customerId?: number; pending?: boolean; channel?: string; tarjeta?: string }): Promise<Paginated<SaleSummary>> {
     return api.get('/sales', { params: query }).then((r) => r.data)
+  },
+  /** Marca (o desmarca) el pago del trámite de tarjeta de propiedad/placa de la venta. */
+  markTarjeta(id: number, paid: boolean): Promise<SaleSummary> {
+    return api.post(`/sales/${id}/tarjeta`, { paid }).then((r) => r.data)
   },
   get(id: number): Promise<SaleSummary> {
     return api.get(`/sales/${id}`).then((r) => r.data)

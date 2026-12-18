@@ -26,6 +26,7 @@ const auth = useAuthStore()
 const toast = useToast()
 
 const columns: TableColumn[] = [
+  { key: 'internalCode', label: 'Cód. Interno', sortable: true },
   { key: 'partCode', label: 'Cód. Repuesto', sortable: true },
   { key: 'description', label: 'Descripción', sortable: true },
   { key: 'categoryName', label: 'Categoría' },
@@ -366,7 +367,7 @@ onMounted(async () => {
       :rows="rows"
       :meta="meta"
       :loading="loading"
-      search-placeholder="Buscar por código, descripción, categoría/kit, marca o código de barras…"
+      search-placeholder="Buscar por cód. interno (R-...), cód. de repuesto, descripción, categoría, marca o código de barras…"
       @change="onTableChange"
     >
       <template #toolbar>

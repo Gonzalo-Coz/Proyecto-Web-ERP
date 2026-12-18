@@ -27,6 +27,8 @@ class Sale
     public const STATUSES = ['COTIZACION', 'RESERVA', 'COMPLETADA', 'ANULADA'];
     public const PAYMENT_STATUSES = ['PENDIENTE', 'PARCIAL', 'PAGADO'];
     public const IGV_RATE = 0.18;
+    /** Monto fijo del trámite de tarjeta de propiedad y placa (se cobra aparte del comprobante). */
+    public const TARJETA_FEE = 200.0;
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -122,6 +124,20 @@ class Sale
 
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $completedAt = null;
+
+    /**
+     * Trámite de tarjeta de propiedad y placa (monto fijo, se cobra aparte y NO va en
+     * el comprobante). Solo aplica a ventas que incluyen una motocicleta.
+     * tarjetaPaid = si ya se pagó ese trámite; tarjetaPaidAt = fecha en que se marcó.
+     */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $tarjetaApplies = false;
+
+    #[ORM\Column(options: ['default' => false])]
+    private bool $tarjetaPaid = false;
+
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $tarjetaPaidAt = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $notes = null;
@@ -391,6 +407,32 @@ class Sale
     {
         $this->status = 'COMPLETADA';
         $this->completedAt = new \DateTimeImmutable();
+    }
+
+    public function isTarjetaApplies(): bool
+    {
+        return $this->tarjetaApplies;
+    }
+
+    public function setTarjetaApplies(bool $v): void
+    {
+        $this->tarjetaApplies = $v;
+    }
+
+    public function isTarjetaPaid(): bool
+    {
+        return $this->tarjetaPaid;
+    }
+
+    public function getTarjetaPaidAt(): ?\DateTimeImmutable
+    {
+        return $this->tarjetaPaidAt;
+    }
+
+    public function setTarjetaPaid(bool $paid): void
+    {
+        $this->tarjetaPaid = $paid;
+        $this->tarjetaPaidAt = $paid ? new \DateTimeImmutable() : null;
     }
 
     public function getNotes(): ?string
