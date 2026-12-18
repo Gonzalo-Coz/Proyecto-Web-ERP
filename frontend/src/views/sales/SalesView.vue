@@ -631,6 +631,15 @@ onMounted(async () => {
             <option value="TALLER">Taller</option>
           </select>
           <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold ring-1 transition"
+            :class="tarjetaFilter ? 'bg-primary-600 text-white ring-primary-600' : 'bg-white text-primary-700 ring-primary-300 hover:bg-primary-50'"
+            title="Ver el panel de trámites de tarjeta de propiedad (motos vendidas y su estado de pago)"
+            @click="tarjetaFilter = tarjetaFilter ? '' : 'applies'; load()"
+          >
+            🪪 Tarjetas de propiedad{{ tarjetaFilter ? ' (viendo)' : '' }}
+          </button>
+          <button
             v-if="pendingOnly"
             type="button"
             class="inline-flex items-center gap-1 rounded-full bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 ring-1 ring-red-200"

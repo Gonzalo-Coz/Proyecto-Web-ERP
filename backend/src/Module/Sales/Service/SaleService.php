@@ -88,6 +88,9 @@ final class SaleService
             $qb->andWhere("v.status = 'COMPLETADA' AND v.tarjetaApplies = true AND v.tarjetaPaid = false");
         } elseif ($tarjeta === 'paid') {
             $qb->andWhere('v.tarjetaApplies = true AND v.tarjetaPaid = true');
+        } elseif ($tarjeta === 'applies') {
+            // Panel de tarjetas: todas las ventas de moto (pagadas y pendientes).
+            $qb->andWhere('v.tarjetaApplies = true');
         }
 
         $paginator = new Paginator($qb->getQuery());
